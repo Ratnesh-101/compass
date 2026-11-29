@@ -122,7 +122,7 @@ test('Dead navigate buttons wired to real application navigation mechanism', () 
     'ApplicationCenter must pass onNavigateToResumeStudio to HandoffKitDrawer')
 
   // CareerCopilot must pass handleNavigateToResumeStudio to ApplicationCenter
-  assert.match(copilotSrc, /<ApplicationCenter\s+onNavigateToResumeStudio=\{handleNavigateToResumeStudio\}\s*\/>/,
+  assert.match(copilotSrc, /<ApplicationCenter\s+onNavigateToResumeStudio=\{handleNavigateToResumeStudio\}[^>]*\/>/,
     'CareerCopilot must wire onNavigateToResumeStudio to ApplicationCenter')
 
   // HandoffKitDrawer must accept onNavigateToResumeStudio prop
@@ -136,7 +136,7 @@ test('Dead navigate buttons wired to real application navigation mechanism', () 
     'HandoffKitDrawer must not dispatch dead navigate CustomEvent')
 
   // Fix now button invokes real callback
-  assert.match(appCenterSrc, /onClick=\{[^{}]*onNavigateToResumeStudio\?\.?\(\)[^{}]*\}/,
+  assert.match(appCenterSrc, /onClick=\{[^{}]*onNavigateToResumeStudio\?\.?\([^{}]*\)[^{}]*\}/,
     'Fix now button must invoke onNavigateToResumeStudio')
 
   // + Add to profile button invokes real callback, passing the editor section for the missing field

@@ -348,6 +348,13 @@ export function formatMatchScore(analysis) {
   return { text: `${score}%`, color: matchScoreColor(score), caption: '', available: true }
 }
 
+/** "Required technical skill" / "Preferred qualification" for a job-analysis match row. */
+export function requirementLabel(match) {
+  const kind = match?.is_mandatory ? 'Required' : 'Preferred'
+  const category = String(match?.category || '').replace(/_/g, ' ').trim().toLowerCase()
+  return category ? `${kind} ${category}` : kind
+}
+
 /**
  * One source of truth for matched/missing skills, shared by the overview and the analysis tab.
  * status: 'loading' (not loaded yet), 'unavailable' (load failed, nothing to show), 'ready'.

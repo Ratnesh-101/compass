@@ -127,7 +127,7 @@ export default function HandoffKitModal({ activeKit, onClose }) {
             rel="noreferrer"
             style={{
               background: 'var(--primary)',
-              color: '#fff',
+              color: 'var(--accent-text, #1b1a17)',
               padding: '10px 20px',
               borderRadius: '8px',
               fontSize: '13px',

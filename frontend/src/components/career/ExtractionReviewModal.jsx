@@ -641,7 +641,7 @@ export default function ExtractionReviewModal({
               disabled={committing}
               style={preferDraft ? {
                 background: 'var(--primary, #2563eb)',
-                color: '#fff',
+                color: 'var(--accent-text, #1b1a17)',
                 border: 'none',
                 padding: '8px 18px',
                 borderRadius: '8px',
@@ -674,7 +674,7 @@ export default function ExtractionReviewModal({
                 cursor: committing ? 'wait' : 'pointer',
               } : {
                 background: 'var(--primary, #2563eb)',
-                color: '#fff',
+                color: 'var(--accent-text, #1b1a17)',
                 border: 'none',
                 padding: '8px 18px',
                 borderRadius: '8px',

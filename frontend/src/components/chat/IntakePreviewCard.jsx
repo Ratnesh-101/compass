@@ -76,7 +76,7 @@ export default function IntakePreviewCard({ pendingAction, onConfirm, onCancel }
             borderRadius: '6px',
             cursor: busy ? 'not-allowed' : 'pointer',
             background: 'var(--primary, #2563eb)',
-            color: '#ffffff',
+            color: 'var(--accent-text, #1b1a17)',
             border: 'none',
             display: 'inline-flex',
             alignItems: 'center',

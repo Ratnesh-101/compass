@@ -160,6 +160,27 @@ export function blockedMessage(app) {
   return 'This application needs a few more details from you. Open My resume, check your name, email and education, then open the application again.'
 }
 
+const SECTION_PATTERNS = [
+  [/education|degree|graduation/i, 'education'],
+  [/project/i, 'projects'],
+  [/experience/i, 'experience'],
+  [/linkedin|github|portfolio|work auth|notice/i, 'links'],
+]
+
+/**
+ * Which My resume section to open for a blocked application ("education", "projects", ...),
+ * or null when the blocker is not tied to one section (for example a missing name).
+ */
+export function blockedSection(app) {
+  if (!blockedMessage(app)) return null
+  const raw = [...(app?.missing_fields || []), ...(app?.resume?.validation_report?.missing_fields || [])]
+  for (const value of raw) {
+    const hit = SECTION_PATTERNS.find(([pattern]) => pattern.test(String(value || '')))
+    if (hit) return hit[1]
+  }
+  return null
+}
+
 // ---------------------------------------------------------------------------
 // Moving between stages (the backend still decides what is allowed)
 // ---------------------------------------------------------------------------

@@ -158,7 +158,7 @@ def _is_aggregator_url(url: Optional[str]) -> bool:
 def merge_duplicates(group: List[OpportunityOut]) -> OpportunityOut:
     """Collapse rows for one listing into the best-sourced one, keeping stricter requirements."""
     # A row the user saved or tracks is shown first, so Save/Unsave and notes act on the row they see.
-    ordered = sorted(group, key=lambda o: (not o.is_saved, not bool(o.application_status), _best_first_key(o)))
+    ordered = sorted(group, key=lambda o: (not o.is_saved, not bool(o.application_status), o.career_application_id is None, _best_first_key(o)))
     best = ordered[0]
     if len(ordered) == 1:
         return best
@@ -178,6 +178,7 @@ def merge_duplicates(group: List[OpportunityOut]) -> OpportunityOut:
 
     closes = [o.confirmed_close_date for o in ordered if o.confirmed_close_date]
     tracked = next((o for o in ordered if o.application_status), None)
+    with_app = next((o for o in ordered if o.career_application_id is not None), None)
     longest = max((o.description or "" for o in ordered), key=len)
     return best.model_copy(update={
         "sources": sources,
@@ -190,6 +191,9 @@ def merge_duplicates(group: List[OpportunityOut]) -> OpportunityOut:
         "application_date": tracked.application_date if tracked else best.application_date,
         "personal_deadline": next((o.personal_deadline for o in ordered if o.personal_deadline), best.personal_deadline),
         "private_notes": next((o.private_notes for o in ordered if o.private_notes), best.private_notes),
+        "career_application_id": with_app.career_application_id if with_app else None,
+        "career_application_status": with_app.career_application_status if with_app else None,
+        "career_application_opportunity_id": with_app.career_application_opportunity_id if with_app else None,
     })
 
 

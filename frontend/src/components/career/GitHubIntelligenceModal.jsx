@@ -108,7 +108,7 @@ export default function GitHubIntelligenceModal({
               disabled={loading || !githubInput.trim()}
               style={{
                 background: 'var(--primary, #2563eb)',
-                color: '#fff',
+                color: 'var(--accent-text, #1b1a17)',
                 border: 'none',
                 padding: '10px 20px',
                 borderRadius: '8px',
@@ -206,7 +206,7 @@ export default function GitHubIntelligenceModal({
                         onClick={() => onImportSkillsToMaster(intel.detected_skills)}
                         style={{
                           background: 'var(--primary)',
-                          color: '#fff',
+                          color: 'var(--accent-text, #1b1a17)',
                           border: 'none',
                           padding: '6px 12px',
                           borderRadius: '6px',

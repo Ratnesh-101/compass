@@ -79,7 +79,7 @@ export default function ChatConversationItem({
               aria-label="Save name"
               style={{
                 background: 'var(--primary)',
-                color: '#fff',
+                color: 'var(--accent-text, #1b1a17)',
                 border: 'none',
                 borderRadius: 'var(--radius-btn, 4px)',
                 padding: '3px 6px',

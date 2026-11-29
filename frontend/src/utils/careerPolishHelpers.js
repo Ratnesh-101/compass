@@ -17,13 +17,22 @@ export function friendlyStatusLabel(code) {
 
 const DEFAULT_HINT = 'Add your name, email and education in My resume.'
 
+// The backend sometimes sends a whole sentence ("Education section cannot be empty.") instead of a field name.
+const SENTENCE_TAIL = /(?: section)?(?: cannot be empty| is missing| is required| are missing| missing)?\.?$/
+
+function plainMissingName(field) {
+  const text = field.replace(/_/g, ' ').toLowerCase().trim()
+  const stripped = text.replace(SENTENCE_TAIL, '').trim()
+  return stripped || text.replace(/\.+$/, '')
+}
+
 /** Hint naming only the resume fields that are actually missing. */
 export function buildResumeIncompleteHint(missingFields) {
   const list = (Array.isArray(missingFields) ? missingFields : [])
     .map(f => String(f || '').trim())
     .filter(Boolean)
   if (list.length === 0) return DEFAULT_HINT
-  const names = list.map(f => f.replace(/_/g, ' ').toLowerCase())
+  const names = [...new Set(list.map(plainMissingName))]
   const joined = names.length === 1
     ? names[0]
     : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`

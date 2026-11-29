@@ -27,11 +27,12 @@ import {
   filterByStage,
   planStageMove,
   blockedMessage,
+  blockedSection,
 } from '../../utils/applicationStages'
 
 const ApplicationWorkspaceModal = React.lazy(() => import('./ApplicationWorkspaceModal'))
 
-export default function ApplicationCenter({ onNavigateToResumeStudio }) {
+export default function ApplicationCenter({ onNavigateToResumeStudio, onNavigateToRadar }) {
   const [applications, setApplications] = useState([])
   const [selectedAppIds, setSelectedAppIds] = useState(new Set())
   const [currentBatch, setCurrentBatch] = useState(null)
@@ -210,9 +211,15 @@ export default function ApplicationCenter({ onNavigateToResumeStudio }) {
 
   if (loading) {
     return (
-      <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text-muted)' }}>
+      <div className="application-center-root" style={{ padding: '32px', textAlign: 'center', color: 'var(--text-muted)' }}>
+        <h2 style={{ margin: '0 0 6px', fontSize: '22px', fontWeight: '800', color: 'var(--text-primary)' }}>
+          Application Center
+        </h2>
+        <p style={{ margin: '0 0 16px', fontSize: '13px' }}>
+          See where each application is and open its application pack when you are ready to apply.
+        </p>
         <div className="spinner" style={{ margin: '0 auto 12px' }} />
-        <p>Loading Application Center...</p>
+        <p role="status">Loading your applications...</p>
         {slowLoad && <p role="status">{SLOW_LOAD_TEXT}</p>}
       </div>
     )
@@ -225,7 +232,7 @@ export default function ApplicationCenter({ onNavigateToResumeStudio }) {
   const batchSummary = summarizeBatchResults(submitResult?.results)
 
   return (
-    <div style={{ padding: '0 8px 32px', maxWidth: '1200px', margin: '0 auto' }}>
+    <div className="application-center-root" style={{ padding: '0 8px 32px', maxWidth: '1200px', margin: '0 auto' }}>
       {/* Header bar */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px', marginBottom: '24px' }}>
         <div>
@@ -251,7 +258,7 @@ export default function ApplicationCenter({ onNavigateToResumeStudio }) {
               disabled={processing}
               style={{
                 background: 'var(--primary)',
-                color: '#fff',
+                color: 'var(--accent-text, #1b1a17)',
                 border: 'none',
                 padding: '8px 16px',
                 borderRadius: '8px',
@@ -351,10 +358,19 @@ export default function ApplicationCenter({ onNavigateToResumeStudio }) {
       {applications.length === 0 ? (
         <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '12px', padding: '48px 24px', textAlign: 'center' }}>
           <span style={{ fontSize: '40px', display: 'block', marginBottom: '12px' }}>📁</span>
-          <h3 style={{ margin: '0 0 8px', fontSize: '17px', color: 'var(--text-primary)' }}>No Applications Tracked Yet</h3>
-          <p style={{ margin: '0 0 16px', fontSize: '13px', color: 'var(--text-muted)' }}>
-            Find an internship in the Radar and choose &quot;Prepare Application&quot;, or paste a job link on the Radar page.
+          <h3 data-testid="applications-empty-heading" style={{ margin: '0 0 8px', fontSize: '17px', color: 'var(--text-primary)' }}>No applications yet</h3>
+          <p style={{ margin: '0 0 16px', fontSize: '13px', color: 'var(--text-muted)', maxWidth: '460px', marginLeft: 'auto', marginRight: 'auto', lineHeight: 1.5 }}>
+            Every job you prepare shows up here, with its stage, resume and cover letter. Find an internship in the Radar and choose &quot;Prepare Application&quot;, or paste a job link on the Radar page.
           </p>
+          {onNavigateToRadar && (
+            <button
+              type="button"
+              onClick={() => onNavigateToRadar()}
+              style={{ background: 'var(--primary)', color: 'var(--accent-text, #1b1a17)', border: 'none', padding: '10px 20px', borderRadius: '8px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', minHeight: '44px' }}
+            >
+              Find internships in the Radar
+            </button>
+          )}
         </div>
       ) : visibleApps.length === 0 ? (
         <div role="status" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '12px', padding: '32px 24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '14px' }}>
@@ -462,7 +478,7 @@ export default function ApplicationCenter({ onNavigateToResumeStudio }) {
                               {blockedMessage(app)}{' '}
                               <button
                                 type="button"
-                                onClick={() => onNavigateToResumeStudio?.()}
+                                onClick={() => onNavigateToResumeStudio?.(blockedSection(app) || undefined)}
                                 style={{ background: 'transparent', border: 'none', color: '#92400e', fontWeight: 700, cursor: 'pointer', padding: 0, fontSize: '11px', textDecoration: 'underline' }}
                               >
                                 Open My resume
@@ -549,7 +565,7 @@ export default function ApplicationCenter({ onNavigateToResumeStudio }) {
                               onClick={() => setActiveDrawerApp(app)}
                               style={{
                                 background: 'var(--brand, #3b82f6)',
-                                color: 'var(--accent-text, #1b1a17)fff',
+                                color: 'var(--accent-text, #1b1a17)',
                                 border: 'none',
                                 padding: '4px 10px',
                                 borderRadius: '6px',

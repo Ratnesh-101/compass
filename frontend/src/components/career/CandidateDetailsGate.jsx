@@ -158,7 +158,7 @@ export default function CandidateDetailsGate({ onClose, onSaved, children }) {
           <button
             type="submit"
             disabled={saving}
-            style={{ padding: '9px 18px', borderRadius: '8px', background: 'var(--brand)', color: '#ffffff', border: 'none', fontWeight: 600, fontSize: '13px', cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1 }}
+            style={{ padding: '9px 18px', borderRadius: '8px', background: 'var(--brand)', color: 'var(--accent-text, #1b1a17)', border: 'none', fontWeight: 600, fontSize: '13px', cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1 }}
           >
             {saving ? 'Saving…' : 'Save and continue'}
           </button>

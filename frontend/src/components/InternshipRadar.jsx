@@ -25,6 +25,7 @@ import { hasSavedProfile } from '../utils/careerUiHelpers'
 import { newestRefreshDate, createRefreshGate } from '../utils/radarRefresh'
 import { fetchApplications as fetchCareerApplications } from '../api/careerApi'
 import { countApplications, stageOfStatus } from '../utils/applicationStages'
+import { withApplicationState, withApplicationStates, workspaceOpportunity } from '../utils/radarApplicationLink'
 import TopMatchesBar from './career/TopMatchesBar'
 import { freshnessLabels } from '../utils/radarFreshness'
 
@@ -287,6 +288,17 @@ export default function InternshipRadar({
   }, [loadOpportunities])
 
   // Save / Bookmark toggle
+  // Cards show the user's existing Career application for a listing, found by id or URL.
+  const displayedOpportunities = useMemo(
+    () => withApplicationStates(opportunities, careerApps),
+    [opportunities, careerApps]
+  )
+
+  // Open the application the listing already has (never a second one) or prepare a new one.
+  const handleOpenWorkspace = opp => {
+    setActiveWorkspaceOpp(workspaceOpportunity(withApplicationState(opp, careerApps)))
+  }
+
   const handleToggleSave = async (id, isCurrentlySaved) => {
     try {
       if (isCurrentlySaved) {
@@ -799,14 +811,14 @@ export default function InternshipRadar({
               gap: '16px',
             }}
           >
-            {opportunities.map(opp => (
+            {displayedOpportunities.map(opp => (
               <RadarOpportunityCard
                 key={opp.id}
                 opportunity={opp}
                 onOpenDetail={setSelectedDetailOpp}
                 onToggleSave={handleToggleSave}
                 onUpdateAppStatus={handleUpdateApplication}
-                onApply={setActiveWorkspaceOpp}
+                onApply={handleOpenWorkspace}
               />
             ))}
           </div>
@@ -859,7 +871,7 @@ export default function InternshipRadar({
           onClose={() => setSelectedDetailOpp(null)}
           onVerify={handleVerifyOpportunity}
           isVerifying={isVerifying}
-          onApply={setActiveWorkspaceOpp}
+          onApply={handleOpenWorkspace}
           onNavigateToResumeStudio={handleGoToResumeStudio}
           onNavigateToApplications={onNavigateToApplications}
         />
@@ -871,7 +883,11 @@ export default function InternshipRadar({
           <ApplicationWorkspaceModal
             key={activeWorkspaceOpp.id}
             opportunity={activeWorkspaceOpp}
-            onClose={() => setActiveWorkspaceOpp(null)}
+            openedFromRadar
+            onClose={() => {
+              setActiveWorkspaceOpp(null)
+              loadMetadata()
+            }}
             onApplicationUpdated={(updatedApp) => {
               setOpportunities(prev =>
                 prev.map(o => (o.id === activeWorkspaceOpp.id ? { ...o, application_status: updatedApp.status } : o))

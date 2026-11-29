@@ -476,7 +476,7 @@ export default function ExternalProfileImportModal({
             disabled={loading || (!rawText.trim() && !sourceUrl.trim())}
             style={{
               background: 'var(--primary, #2563eb)',
-              color: '#fff',
+              color: 'var(--accent-text, #1b1a17)',
               border: 'none',
               padding: '8px 20px',
               borderRadius: '8px',

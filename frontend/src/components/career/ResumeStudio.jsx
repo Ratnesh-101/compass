@@ -454,7 +454,7 @@ export default function ResumeStudio({ onSaved = () => {} } = {}) {
             style={{
               background: 'var(--primary, #2563eb)',
               border: 'none',
-              color: '#ffffff',
+              color: 'var(--accent-text, #1b1a17)',
               padding: '9px 16px',
               borderRadius: '9px',
               fontSize: '13px',
@@ -665,7 +665,7 @@ export default function ResumeStudio({ onSaved = () => {} } = {}) {
                     onClick={handleExportPrint}
                     style={{
                       background: 'var(--primary, #2563eb)',
-                      color: '#ffffff',
+                      color: 'var(--accent-text, #1b1a17)',
                       padding: '7px 14px',
                       borderRadius: '8px',
                       fontSize: '12.5px',
@@ -922,7 +922,7 @@ export default function ResumeStudio({ onSaved = () => {} } = {}) {
                   type="submit"
                   disabled={saving || !selectedResume}
                   style={{
-                    background: 'var(--primary, #2563eb)', color: '#ffffff', border: 'none',
+                    background: 'var(--primary, #2563eb)', color: 'var(--accent-text, #1b1a17)', border: 'none',
                     padding: '10px 24px', borderRadius: '8px', fontSize: '14px', fontWeight: '700',
                     cursor: saving ? 'not-allowed' : 'pointer', boxShadow: '0 4px 14px rgba(37, 99, 235, 0.35)',
                     transition: 'all 0.15s ease',
@@ -945,7 +945,7 @@ export default function ResumeStudio({ onSaved = () => {} } = {}) {
                     disabled={draftingLetter}
                     style={{
                       background: 'var(--primary, #2563eb)',
-                      color: '#ffffff',
+                      color: 'var(--accent-text, #1b1a17)',
                       border: 'none',
                       padding: '8px 16px',
                       borderRadius: '8px',
@@ -1009,7 +1009,7 @@ export default function ResumeStudio({ onSaved = () => {} } = {}) {
                   disabled={saving || !selectedResume}
                   style={{
                     background: 'var(--primary, #2563eb)',
-                    color: '#ffffff',
+                    color: 'var(--accent-text, #1b1a17)',
                     border: 'none',
                     padding: '8px 16px',
                     borderRadius: '8px',
