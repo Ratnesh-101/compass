@@ -106,6 +106,20 @@ async def handle_get_calendar_availability(args: Dict[str, Any], pool: Any) -> D
     }
 
 
+def zone_label(zone: Any) -> str:
+    return str(getattr(zone, "key", None) or zone)
+
+
+def describe_slot(s: Dict[str, Any], zone: Any, tz_name: str) -> str:
+    """A planned slot in the user's zone with its label and length, never raw UTC."""
+    start = datetime.fromisoformat(str(s["scheduled_start"])).astimezone(zone)
+    end = datetime.fromisoformat(str(s["scheduled_end"])).astimezone(zone)
+    mins = int((end - start).total_seconds() // 60)
+    length = f"{mins // 60}h{mins % 60:02d}m" if mins % 60 else f"{mins // 60}h"
+    day = f"{start.strftime('%a %b')} {start.day}"
+    return f"{day}, {start.strftime('%H:%M')}-{end.strftime('%H:%M')} {tz_name} ({length})"
+
+
 def describe_unplaced(u: Dict[str, Any], zone: Any) -> str:
     """One line naming an unplaced task, its length, its due time and why it did not fit."""
     from backend.services.scheduler import normalize_task_deadline
@@ -113,7 +127,7 @@ def describe_unplaced(u: Dict[str, Any], zone: Any) -> str:
     mins = int(u.get("duration_minutes") or 0)
     length = f"{mins // 60}h{mins % 60:02d}m" if mins % 60 else f"{mins // 60}h"
     due = normalize_task_deadline(u.get("due_date"), zone=zone)
-    due_txt = f", due {due.astimezone(zone).strftime('%a %b %d %I:%M %p').replace(' 0', ' ')}" if due else ""
+    due_txt = f", due {due.astimezone(zone).strftime('%a %b %d %I:%M %p').replace(' 0', ' ')} {zone_label(zone)}" if due else ""
     reason = str(u.get("reason") or "No free slot.")
     if due:
         reason = f"it needs {length} of free working time before its due time and the calendar has no slot that fits"
@@ -263,7 +277,7 @@ async def handle_propose_schedule(args: Dict[str, Any], pool: Any) -> Dict[str, 
 
     lines = [f"⚡ Proposed Schedule Plan: {propose_summary}"]
     for s in scheduled_list:
-        lines.append(f"  • Task #{s['task_id']} '{s['title']}' ({s['domain']}): {s['scheduled_start'][:16]} → {s['scheduled_end'][:16]}")
+        lines.append(f"  - Task #{s['task_id']} '{s['title']}' ({s['domain']}): {describe_slot(s, zone, tz_name)}")
     if deduped_unassigned:
         lines.append(f"\n⚠️ Unplaced tasks ({len(deduped_unassigned)}):")
         for u in deduped_unassigned:

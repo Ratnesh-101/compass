@@ -722,7 +722,8 @@ async def _handle_message_core(
         from backend.services.task_dates import reconcile_due_date
         from backend.router_helpers import _current_today
         model_due = _parse_iso_date(due_str)
-        due_date = reconcile_due_date(message, model_due, _current_today())
+        from backend.services.instruction_scope import split_task_note
+        due_date = reconcile_due_date(split_task_note(message)[0], model_due, _current_today())
         if due_date != model_due:
             logger.info("Due date corrected from %s to %s using the message text", model_due, due_date)
         due_clock = extract_clock(due_str, args.get("time_str"), message) if due_date else None

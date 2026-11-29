@@ -116,7 +116,7 @@ async def test_handler_found_only_two_shows_closest(install):
         make(3, "Rubrik", "Payroll Industrial Trainee"),
     ])
     res = await handle_query_internship_radar({"query": SAMPLE})
-    assert "I found only 2 listings that match; here is the closest" in res["summary"]
+    assert "I found only 2 listings that match; here they are" in res["summary"]
     assert "needs re-check" in res["summary"]
     assert "Rubrik" not in res["summary"]
 

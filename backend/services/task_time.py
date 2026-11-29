@@ -85,7 +85,10 @@ def clock_from_24h(value: Optional[str]) -> Optional[time]:
 def extract_clock(due_str: Any, time_str: Any, message: Any) -> Optional[time]:
     """Clock time stated for a task: inside the due string, else the time hint, else the message."""
     from backend.router_helpers import _parse_time
+    from backend.services.instruction_scope import split_task_note
 
+    # A task note is data: a time written inside it ("note: ... 00:00-23:59") is never the due time.
+    message = split_task_note(str(message or ""))[0]
     if due_str:
         m = re.search(r"[T ](\d{1,2}:\d{2})", str(due_str))
         if m:

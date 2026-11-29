@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from backend.services.task_intent import title_problem
+from backend.services.task_intake_words import has_gibberish
 
 MAX_ITEMS = 20
 MIN_ITEMS = 2
@@ -503,6 +504,8 @@ def _has_date_word(tokens: list[str]) -> bool:
 
 def _has_content_word(tokens: list[str]) -> bool:
     """True when a clause has a real word that is not a date, a joiner or filler ("then that thing")."""
+    if has_gibberish(tokens):
+        return False
     flags = _date_flags(tokens)
     for tok, flag in zip(tokens, flags):
         w = _norm_tok(tok)
