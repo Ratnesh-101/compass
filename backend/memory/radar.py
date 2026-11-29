@@ -1312,10 +1312,8 @@ def _enrich_opportunity(opp: OpportunityOut, profile: Optional[UserOpportunityPr
     from backend.services.radar_prediction import estimate_recruitment_cycle
     opp.prediction = estimate_recruitment_cycle(opp.cycles)
 
-    from backend.services.radar_eligibility import evaluate_eligibility
-    cls, explanation, reasons = evaluate_eligibility(opp, profile)
-    from backend.services.radar_quality import apply_role_relevance
-    cls, explanation = apply_role_relevance(cls, explanation, opp.role_title or "", profile)
+    from backend.services.radar_quality import evaluate_listing_eligibility
+    cls, explanation, reasons = evaluate_listing_eligibility(opp, profile)
     opp.eligibility_classification = cls
     opp.eligibility_explanation = explanation
     opp.eligibility_reasons = reasons

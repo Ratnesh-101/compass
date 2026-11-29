@@ -44,7 +44,7 @@ from backend.models_radar import (
     UserOpportunityProfileOut,
     UserOpportunityProfileUpdate,
 )
-from backend.services.radar_eligibility import evaluate_eligibility
+from backend.services.radar_aggregator import is_aggregator_listing
 from backend.services.radar_freshness import needs_recheck, verification_age_days
 from backend.services.radar_inventory import get_source_inventory
 from backend.services.radar_jd import fetch_and_store_listing_details
@@ -52,6 +52,7 @@ from backend.services.radar_prediction import estimate_recruitment_cycle
 from backend.services.radar_quality import (
     count_eligible_matches,
     dedupe_opportunities,
+    evaluate_listing_eligibility,
     is_technical_profile,
     profile_country_of,
     recommendation_rank_key,
@@ -118,7 +119,7 @@ def _enrich_opportunity(opp: OpportunityOut, profile: Optional[UserOpportunityPr
     opp.prediction = estimate_recruitment_cycle(opp.cycles)
 
     # Compute personal eligibility
-    cls, explanation, reasons = evaluate_eligibility(opp, profile)
+    cls, explanation, reasons = evaluate_listing_eligibility(opp, profile)
     opp.eligibility_classification = cls
     opp.eligibility_explanation = explanation
     opp.eligibility_reasons = reasons
@@ -148,6 +149,7 @@ async def list_opportunities_endpoint(
     search: Optional[str] = Query(None),
     india_only: bool = Query(False),
     verified_only: bool = Query(False),
+    show_unverified: bool = Query(False, description="Also show job-board, search-result and social pages (listed last)"),
     recent_24h: bool = Query(False, description="Filter for opportunities verified posted in the last 24 hours"),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
@@ -157,6 +159,7 @@ async def list_opportunities_endpoint(
     profile = await get_user_opportunity_profile(user_id)
 
     technical = is_technical_profile(profile)
+    show_unverified = show_unverified is True  # direct calls may pass the Query default object
 
     raw_items, total = await get_all_opportunities(
         user_id=user_id,
@@ -176,11 +179,15 @@ async def list_opportunities_endpoint(
 
     # Same rules as the recommendations: merged duplicates, no senior or clearance-only roles, and with the
     # India filter on, no listings from other countries. The tab must never contradict its own heading.
-    visible = refine_listings(raw_items, profile_country_of(profile), country_filter=india_only)
+    visible = refine_listings(
+        raw_items, profile_country_of(profile), country_filter=india_only, drop_aggregators=not show_unverified
+    )
     enriched = [_enrich_opportunity(item, profile) for item in visible]
+    if show_unverified:
+        enriched.sort(key=lambda o: is_aggregator_listing(o))  # stable: board/search pages go last
     if technical:
         # Stable sort: the stored order is kept, HR/payroll/talent roles move after the technical ones.
-        enriched.sort(key=lambda o: role_fit_weight(o, profile))
+        enriched.sort(key=lambda o: (is_aggregator_listing(o), role_fit_weight(o, profile)))
         start = (page - 1) * page_size
         enriched = enriched[start:start + page_size]
     return OpportunitiesListResponse(
@@ -279,7 +286,7 @@ async def get_upcoming_opportunities(request: Request):
     raw_items, _ = await get_all_opportunities(
         user_id=user_id, statuses=OPENING_SOON_STATUSES, page=1, page_size=100
     )
-    enriched = [_enrich_opportunity(item, profile) for item in raw_items]
+    enriched = [_enrich_opportunity(item, profile) for item in raw_items if not is_aggregator_listing(item)]
     enriched.sort(key=lambda o: role_fit_weight(o, profile))
     return enriched
 
