@@ -15,7 +15,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Optional
 from zoneinfo import ZoneInfo
 
-from backend.services.user_timezone import DEFAULT_TIMEZONE, resolve_timezone_name
+from backend.services.user_timezone import DEFAULT_TIMEZONE, display_zone_name, resolve_timezone_name
 
 logger = logging.getLogger("compass.services.task_time")
 
@@ -105,7 +105,7 @@ def format_clock(clock: time) -> str:
 
 
 def format_due_label(day: Optional[date], due_at: Optional[datetime], tz_name: str) -> str:
-    """Human label in the user's zone, e.g. 'Thu Oct 29, 9:00 PM (Asia/Calcutta)'."""
+    """Human label in the user's zone, e.g. 'Thu Oct 29, 9:00 PM (Asia/Kolkata)'."""
     if day is None:
         return "no due date"
     label = f"{day.strftime('%a %b')} {day.day}"
@@ -113,7 +113,7 @@ def format_due_label(day: Optional[date], due_at: Optional[datetime], tz_name: s
         return label
     valid_tz = pick_timezone(tz_name, None)
     local = due_at.astimezone(ZoneInfo(valid_tz))
-    return f"{label}, {format_clock(local.timetz())} ({valid_tz})"
+    return f"{label}, {format_clock(local.timetz())} ({display_zone_name(valid_tz)})"
 
 
 _NUMERIC_DATE = re.compile(r"^\d{1,4}[/.\-]\d{1,2}([/.\-]\d{1,4})?$")

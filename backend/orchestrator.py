@@ -979,7 +979,7 @@ async def _handle_message_core(
         pool = active_pool or await get_pool()
         goal = (args.get("goal") if isinstance(args, dict) else None) or message
         thoughts, synth_text, agent_succeeded, err_msg = [], "", True, None
-        confirm_data, scheduled_data = None, None
+        confirm_data, scheduled_data, confirm_unplaced = None, None, []
         try:
             async for step in run_agent(
                 goal=goal,
@@ -1013,6 +1013,7 @@ async def _handle_message_core(
                         thoughts.append(m)
                 elif step.type == "confirm_request":
                     confirm_data = {"tool": step.tool_name, "args": step.tool_args, "content": step.content}
+                    confirm_unplaced = list((step.metadata or {}).get("unplaced") or [])
                     m = "Awaiting confirmation"
                     if not thoughts or thoughts[-1] != m:
                         thoughts.append(m)
@@ -1037,7 +1038,7 @@ async def _handle_message_core(
 
         if not synth_text and confirm_data and confirm_data.get("tool") == "commit_schedule":
             try:
-                from backend.agents.schedule_deterministic import fetch_real_tasks_for_schedule, patch_schedule_answer
+                from backend.agents.schedule_deterministic import fetch_real_tasks_for_schedule
                 blocks = [dict(b) for b in ((confirm_data.get("args") or {}).get("assignments") or []) if isinstance(b, dict)]
                 for b in blocks:
                     b.setdefault("scheduled_start", b.get("start"))
@@ -1055,7 +1056,10 @@ async def _handle_message_core(
                 from backend.agents.schedule_plan_fixes import enforce_stored_durations
                 blocks = enforce_stored_durations(blocks, real)
                 confirm_data["args"] = dict(confirm_data.get("args") or {}, assignments=blocks)
-                synth_text = patch_schedule_answer("Here is your plan.", blocks, real, goal, committed=False)
+                from backend.agents.schedule_plan_fixes import plan_reply
+                synth_text = await plan_reply(pool, user_id or guest_id, blocks, real, goal, confirm_unplaced, request_timezone.get())
+                if not blocks:  # every block was removed: nothing to confirm, only the reasons
+                    confirm_data = None
             except Exception as e:
                 logger.debug("Could not build plan from confirm_request: %s", e)
 

@@ -32,7 +32,7 @@ PROSE = "add tasks: finish the lab report by Friday, call mom tomorrow and buy m
     ("in two weeks", "Fri Nov 13"),
     ("3 weeks from now", "Fri Nov 20"),
     ("31 December", "Thu Dec 31"),
-    ("Nov 3rd at 5pm", "Tue Nov 3, 5:00 PM (Asia/Calcutta)"),
+    ("Nov 3rd at 5pm", "Tue Nov 3, 5:00 PM (Asia/Kolkata)"),
 ])
 def test_fallback_parser_understands_more_phrasings(text, label):
     assert resolve_due(text, "Asia/Calcutta", NOW).label == label
@@ -45,7 +45,7 @@ def test_fallback_parser_never_guesses(text):
 
 
 def test_own_parser_still_wins_when_it_understands_the_text():
-    assert resolve_due("Tomorrow, 5pm", "Asia/Calcutta", NOW).label == "Sat Oct 31, 5:00 PM (Asia/Calcutta)"
+    assert resolve_due("Tomorrow, 5pm", "Asia/Calcutta", NOW).label == "Sat Oct 31, 5:00 PM (Asia/Kolkata)"
 
 
 # ---- validated prose extraction --------------------------------------------------------------------
