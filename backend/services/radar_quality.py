@@ -22,7 +22,8 @@ from backend.models_radar import (
 )
 from backend.services.career_job_match import build_skill_index, skill_in_index
 from backend.services.career_resume import _is_non_engineering_role
-from backend.services.radar_eligibility import countries_named_in_location
+from backend.services.radar_aggregator import is_aggregator_listing
+from backend.services.radar_eligibility import countries_named_in_location, evaluate_eligibility
 
 # ---------------------------------------------------------------------------
 # Name normalization and dedupe
@@ -307,10 +308,13 @@ def refine_listings(
     items: List[OpportunityOut],
     profile_country: str = "india",
     country_filter: bool = True,
+    drop_aggregators: bool = True,
 ) -> List[OpportunityOut]:
-    """Dedupe, then drop senior/clearance/non-fitting listings. Country filter is optional."""
+    """Dedupe, then drop senior/clearance/non-fitting listings and (by default) job-board/search/social pages."""
     out = []
     for o in dedupe_opportunities(items):
+        if drop_aggregators and is_aggregator_listing(o):
+            continue
         if not is_entry_level_listing(o) or requires_clearance_or_citizenship(o):
             continue
         if country_filter and country_rank(o, profile_country) > 1:
@@ -406,6 +410,17 @@ def apply_role_relevance(
             "Check the listing for degree, year and other conditions before applying.",
         )
     return cls, explanation
+
+
+def evaluate_listing_eligibility(opp: OpportunityOut, profile) -> tuple:
+    """The one eligibility label for a listing and profile: base evaluation plus role relevance.
+
+    Every list endpoint (Recommended, Open Now, All Listings, Upcoming, watchlist, detail) and the stats counter
+    go through this, so the same listing never gets two different labels or explanations.
+    """
+    cls, explanation, reasons = evaluate_eligibility(opp, profile)
+    cls, explanation = apply_role_relevance(cls, explanation, opp.role_title or "", profile)
+    return cls, explanation, reasons
 
 
 def count_eligible_matches(*lists: Iterable[OpportunityOut], profile=None) -> int:
