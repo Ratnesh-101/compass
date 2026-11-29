@@ -245,6 +245,16 @@ def parse_internship_query(message: str) -> Dict[str, Any]:
     return out
 
 
+def is_irrelevant_for_cs(item: OpportunityOut, parsed: Dict[str, Any], message: str = "") -> bool:
+    """Payroll, HR, finance, sales and similar roles are dropped for technical students unless asked for."""
+    technical = bool(parsed.get("interests")) or parsed.get("branch") in ("cse", "it", "ece")
+    hit = _NON_TECH_RE.search(item.role_title or "")
+    if not (technical and hit):
+        return False
+    asked = {m.group(0).lower() for m in _NON_TECH_RE.finditer(message or "")}
+    return hit.group(0).lower() not in asked
+
+
 def score_internship(item: OpportunityOut, parsed: Dict[str, Any], message: str = "") -> Dict[str, Any]:
     """Score one listing. 'matches' counts interest hits; only listings with matches are relevant."""
     title = (item.role_title or "").lower()
@@ -287,6 +297,8 @@ def rank_internships(items: List[OpportunityOut], parsed: Dict[str, Any], messag
     relevant: List[tuple] = []
     others: List[tuple] = []
     for idx, item in enumerate(items):
+        if is_irrelevant_for_cs(item, parsed, message):
+            continue
         sc = score_internship(item, parsed, message)
         city_ok = not city or city == "india" or city in (item.location or "").lower()
         row = (-sc["score"], idx, item)
@@ -314,11 +326,15 @@ def format_scored_answer(relevant: List[OpportunityOut], closest: List[Opportuni
         head = f"Here are the top {len(shown)} internships that match your profile:\n\n"
         return head + "\n".join(_scored_line(o) for o in shown) + f"\n\n{SEE_ALL_HINT}"
     shown = (relevant + closest)[:3]
-    head = f"I found only {n} listing{'s' if n != 1 else ''} that match; "
-    if shown:
-        head += "here is the closest:\n\n" + "\n".join(_scored_line(o) for o in shown) + "\n\n"
+    head = f"I found only {n} listing{'s' if n != 1 else ''} that {'matches' if n == 1 else 'match'}"
+    extra = len(shown) - n
+    if shown and extra > 0:
+        head += f", plus {extra} close alternative{'s' if extra != 1 else ''}; here are all {len(shown)}:\n\n"
+        head += "\n".join(_scored_line(o) for o in shown) + "\n\n"
+    elif shown:
+        head += ("; here it is:\n\n" if n == 1 else "; here they are:\n\n") + "\n".join(_scored_line(o) for o in shown) + "\n\n"
     else:
-        head += "I have nothing close to show, so I will not pad this with unrelated roles.\n\n"
+        head += ". I have nothing close to show, so I will not pad this with unrelated roles.\n\n"
     return head + "Want me to widen the search? I can drop the interest filter or the location filter.\n" + SEE_ALL_HINT
 
 

@@ -57,7 +57,7 @@ async def test_streaming_short_tool_query_still_scored_from_user_message(install
 async def test_streaming_category_alone_triggers_scoring_and_honest_few(install):
     install([_opp(1, "Acme", "ML Intern", "ai_ml"), _opp(2, "Rubrik", "Payroll Industrial Trainee")])
     res = await handle_query_internship_radar({"query": "internships", "category": "ai_ml"})
-    assert "I found only 1 listing that match" in res["summary"]
+    assert "I found only 1 listing that matches" in res["summary"]
     assert "Rubrik" not in res["summary"]
 
 
