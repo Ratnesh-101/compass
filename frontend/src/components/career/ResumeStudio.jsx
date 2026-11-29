@@ -690,6 +690,7 @@ export default function ResumeStudio({ onSaved = () => {} } = {}) {
                     id="btn-export-docx"
                     disabled={Boolean(exportingType)}
                     onClick={handleExportDocx}
+                    className="career-touch-btn career-nowrap-btn"
                     style={{
                       background: 'var(--bg-card)',
                       border: '1px solid var(--border)',

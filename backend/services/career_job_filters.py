@@ -36,7 +36,22 @@ _GENERIC_ITEMS = frozenset({
     "requirements", "qualifications", "responsibilities", "criteria", "preferred", "required",
     "nice to have", "must have", "bonus", "plus", "a plus", "good to have", "minimum", "about us",
     "linkedin", "twitter", "x", "instagram", "facebook", "youtube", "careers", "apply", "apply now",
+    # verbs and gerunds cut off from their object ("... experience developing"), never a skill
+    "developing", "building", "designing", "writing", "working", "using", "creating", "implementing",
+    "maintaining", "testing", "deploying", "managing", "supporting", "delivering", "learning",
 })
+
+# A requirement cannot end on one of these: the sentence was cut mid-phrase.
+_DANGLING_ENDINGS = frozenset({
+    "and", "or", "with", "in", "of", "to", "for", "the", "a", "an", "on", "at", "by", "as", "from",
+    "including", "such", "like", "using", "etc", "&", "plus", "than", "that", "which", "into",
+})
+_FRAGMENT_STOPWORDS = frozenset({
+    "and", "or", "with", "in", "of", "to", "for", "the", "a", "an", "on", "at", "by", "as", "from",
+    "is", "are", "be", "any", "all", "such", "like", "etc", "&", "good", "strong", "basic", "related",
+    "other", "similar", "various", "experience", "knowledge", "understanding", "ability", "skills",
+})
+_MIN_MEANINGFUL_WORDS = 2
 
 # Heading endings: "Minimum eligibility criteria", "Basic qualifications", ...
 _HEADING_ENDINGS: Tuple[str, ...] = (
@@ -49,6 +64,7 @@ _LEADING_FILLER: Tuple[str, ...] = (
     "including ", "include ", "includes ", "such as ", "e.g. ", "e.g ", "eg. ", "like ", "especially ",
     "preferably ", "ideally ", "knowledge of ", "experience with ", "experience in ", "proficiency in ",
     "proficiency with ", "familiarity with ", "exposure to ", "understanding of ", "strong ", "solid ",
+    "fluency in ", "fluent in ", "fluency with ", "expertise in ", "competence in ", "command of ",
     "good ", "basic ", "working knowledge of ", "hands-on ", "and ", "or ",
 )
 
@@ -102,7 +118,29 @@ def clean_skill_item(item: str) -> Optional[str]:
         return None
     if any(low == end or low.endswith(" " + end) for end in _HEADING_ENDINGS):
         return None
+    words = low.split()
+    # "related web technologies" / "similar tools": a vague pointer, not a named skill
+    if words[0] in ("related", "similar", "equivalent", "relevant") or words[-1] in _DANGLING_ENDINGS:
+        return None
     return text
+
+
+def ends_mid_phrase(item: str) -> bool:
+    """True when the text stops on a connector or open bracket, so it was cut off."""
+    text = " ".join((item or "").split()).strip(" .:;-*")
+    if not text:
+        return True
+    return text.split()[-1].strip(".,:;()-*").lower() in _DANGLING_ENDINGS or text.endswith(("(", ",", "&"))
+
+
+def is_requirement_fragment(item: str) -> bool:
+    """True for a requirement line that is too short to mean anything or stops mid-phrase."""
+    text = " ".join((item or "").split()).strip(" .,:;-*")
+    if ends_mid_phrase(text):
+        return True
+    words = [w.strip(".,:;()-*").lower() for w in text.split()]
+    meaningful = [w for w in words if len(w) > 1 and w not in _FRAGMENT_STOPWORDS]
+    return len(meaningful) < _MIN_MEANINGFUL_WORDS
 
 
 def display_percent(value: float) -> int:
@@ -110,4 +148,7 @@ def display_percent(value: float) -> int:
     return int(max(0.0, min(100.0, float(value))) + 0.5)
 
 
-__all__ = ["clean_skill_item", "display_percent", "ends_skill_section", "is_boilerplate_line"]
+__all__ = [
+    "clean_skill_item", "display_percent", "ends_mid_phrase", "ends_skill_section", "is_boilerplate_line",
+    "is_requirement_fragment",
+]

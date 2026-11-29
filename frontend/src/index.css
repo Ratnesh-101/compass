@@ -2258,6 +2258,10 @@ textarea {
     min-height: 44px;
     box-sizing: border-box;
   }
+  .career-nowrap-btn {
+    min-width: max-content;
+    flex-shrink: 0;
+  }
   .career-touch-star {
     min-width: 44px;
     min-height: 44px;

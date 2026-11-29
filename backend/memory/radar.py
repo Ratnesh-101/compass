@@ -1358,20 +1358,20 @@ async def list_open_opportunities(
 
 
 async def get_radar_overview_stats(user_id: str, india_only: bool = False) -> Dict[str, Any]:
-    from backend.services.radar_eligibility import evaluate_eligibility
-    from backend.models_radar import EligibilityClassification
     from backend.services.radar_freshness import is_fresh_open, needs_recheck
 
     profile = await get_user_opportunity_profile(user_id)
-    strong_matches_count = 0
+    strong_candidates: List[Any] = []
     if profile:
+        from backend.services.radar_quality import profile_country_of, refine_listings
         candidates = await get_recommendation_candidates(user_id, india_only=india_only)
-        strong_matches_count = sum(
-            1 for opp in candidates
-            if evaluate_eligibility(opp, profile)[0] == EligibilityClassification.ELIGIBLE
-        )
+        # Same dedupe/filter/enrich steps as the Recommended list, so the number matches the cards.
+        refined = refine_listings(candidates, profile_country_of(profile), country_filter=india_only)
+        strong_candidates = [_enrich_opportunity(o, profile) for o in refined]
 
     verified_open_opps = await list_open_opportunities(user_id, india_only=india_only, limit=None, profile=profile)
+    from backend.services.radar_quality import count_eligible_matches
+    strong_matches_count = count_eligible_matches(strong_candidates, verified_open_opps) if profile else 0
     verified_open_cnt = sum(1 for o in verified_open_opps if is_fresh_open(o))
 
     pool = await get_pool()

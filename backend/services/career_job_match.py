@@ -20,8 +20,10 @@ from backend.models_radar import OpportunityOut
 from backend.services.career_job_filters import (
     clean_skill_item,
     display_percent,
+    ends_mid_phrase,
     ends_skill_section,
     is_boilerplate_line,
+    is_requirement_fragment,
 )
 
 logger = logging.getLogger("compass.services.career_job_match")
@@ -30,7 +32,7 @@ logger = logging.getLogger("compass.services.career_job_match")
 _MAX_HEADER_CHARS = 60
 
 _HEADER_PHRASES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
-    ("preferred", ("preferred qualifications", "desired qualifications", "preferred", "bonus", "bonus points", "nice to have", "nice-to-have", "nice to haves", "pluses", "a plus")),
+    ("preferred", ("preferred qualifications", "desired qualifications", "preferred", "bonus", "bonus points", "nice to have", "nice-to-have", "nice to haves", "pluses", "a plus", "good to have", "good-to-have", "good to haves", "good to have skills", "good to have qualifications", "desirable", "desired skills")),
     ("mandatory", ("basic qualifications", "minimum qualifications", "required qualifications", "must have", "must haves", "requirements", "minimum requirements", "qualifications")),
     ("responsibilities", ("responsibilities", "what you will do", "what you'll do", "the role", "job description", "key responsibilities")),
     ("skills", ("skills required", "tech stack", "technologies", "required skills")),
@@ -206,7 +208,10 @@ def extract_job_sections(job_text: str) -> Dict[str, List[str]]:
         clean_item = line.strip(" -*•·")
         if not clean_item or len(clean_item) < 3:
             continue
-
+        if current_section in ("mandatory", "preferred", "responsibilities") and is_requirement_fragment(clean_item) and (
+            ends_mid_phrase(clean_item) or not any(contains_term(clean_item, t) for t in _KNOWN_TECH)
+        ):
+            continue
         if current_section == "mandatory":
             if len(mandatory) < 15:
                 mandatory.append(clean_item)
@@ -286,6 +291,18 @@ def _find_headers(line: str) -> List[Tuple[int, int, str]]:
     return kept
 
 
+def _tail_after_marker(item: str) -> List[str]:
+    """'Strong foundation in CS including data structures' -> ['data structures'] (the named topic)."""
+    low = item.lower()
+    for marker in (" including ", " such as ", " e.g. "):
+        pos = low.find(marker)
+        if pos >= 0:
+            tail = clean_skill_item(item[pos + len(marker):].strip(" .-*•·")) or ""
+            if tail and len(tail.split()) <= _MAX_SKILL_WORDS and len(tail) <= _MAX_SKILL_CHARS:
+                return [tail]
+    return []
+
+
 def _skills_from_chunk(chunk: str) -> List[str]:
     """Skill names from one chunk of a requirements section (short items as written, long bullets by vocabulary)."""
     out: List[str] = []
@@ -304,7 +321,8 @@ def _skills_from_chunk(chunk: str) -> List[str]:
         if len(item.split()) <= _MAX_SKILL_WORDS and len(item) <= _MAX_SKILL_CHARS:
             out.append(item)
         else:
-            out.extend(t for t in _KNOWN_TECH if contains_term(item, t))
+            out.extend(_tail_after_marker(item))
+            out.extend(t for t in _KNOWN_TECH if contains_term(item, t) and t not in out)
     return out
 
 
@@ -538,6 +556,20 @@ def analyze_job_and_match(
     # Mandatory qualification (degree) checks
     for q in mandatory:
         q_low = q.lower()
+        parts = [s for s in skills_list if contains_term(q, s)]
+        if parts:
+            # A sentence that names skills is scored by those skills, never as one blanket "supported":
+            # its parts are already judged above, so the sentence cannot contradict them.
+            ok = [s for s in parts if s in matched_skills]
+            some = bool(ok) or any(s in partial_skills for s in parts)
+            status = "supported" if len(ok) == len(parts) else ("partial" if some else "missing_evidence")
+            matches.append(JobMatchEvidence(
+                requirement=q, category="qualification", is_mandatory=True, match_status=status,
+                supporting_facts=[f"Shown: {_join(ok)}"] if ok else [],
+                reasoning=f"Scored by its parts: {len(ok)} of {len(parts)} shown ({_join(parts)}).",
+                confidence=0.8,
+            ))
+            continue
         if any(term in q_low for term in ("degree", "bachelor", "b.tech", "computer science")):
             if master.education:
                 edu = master.education[0]
