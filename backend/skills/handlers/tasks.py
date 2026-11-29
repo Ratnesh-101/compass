@@ -187,7 +187,7 @@ def build_daily_roadmap(
 
     # Next action
     lines.append("### Next action")
-    lines.append("Would you like me to commit this focus schedule to your calendar, or filter by a specific domain like **Coursework** or **Hackathon**?")
+    lines.append("Would you like me to commit this focus schedule to your calendar, or filter by one of your task domains?")
 
     return "\n".join(lines)
 

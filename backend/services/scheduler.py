@@ -239,6 +239,14 @@ def normalize_task_deadline(due: Any, zone: Any = None) -> Optional[datetime]:
     return None
 
 
+def _raw_due(t: Dict[str, Any]) -> Any:
+    """The most precise due value on a task: the exact due_at time, else due_date, else deadline."""
+    for key in ("due_at", "due_date", "deadline"):
+        if t.get(key) is not None and t.get(key) != "":
+            return t[key]
+    return None
+
+
 def sort_tasks_for_scheduling(
     tasks: Sequence[Dict[str, Any]],
     now: Optional[datetime | str] = None,
@@ -250,8 +258,7 @@ def sort_tasks_for_scheduling(
     zone = resolve_zone(tz_name)
 
     def task_sort_key(t: Dict[str, Any]) -> Tuple[int, datetime, int, int, Tuple[int, Any]]:
-        raw_due = t.get("due_date") if t.get("due_date") is not None else t.get("deadline")
-        due_dt = normalize_task_deadline(raw_due, zone=zone)
+        due_dt = normalize_task_deadline(_raw_due(t), zone=zone)
         has_dl = 0 if due_dt is not None else 1
         dl_moment = due_dt if due_dt is not None else datetime.max.replace(tzinfo=timezone.utc)
         prio = str(t.get("priority", "medium")).lower()
@@ -272,6 +279,7 @@ def allocate_task_slots(
     not_before: Optional[datetime | str] = None,
     tz_name: Optional[str] = None,
     now: Optional[datetime | str] = None,
+    spread_days: bool = False,
 ) -> Dict[str, Any]:
     """Deterministically allocate tasks into available time windows.
 
@@ -280,6 +288,9 @@ def allocate_task_slots(
     that are done/cancelled, or that are not among the tasks being scheduled, are
     ignored, so finishing a prerequisite unblocks its dependents.
     ``not_before`` trims every free window so no slot starts earlier than that moment.
+    A task's exact ``due_at`` time wins over its ``due_date``: no slot may end after it.
+    ``spread_days`` places each task on the least-loaded day (in ``tz_name``) that still meets its deadline,
+    instead of packing everything into the earliest free window.
 
     Tasks are prioritized by:
       1. Topological dependency prerequisites (parents must finish before children start)
@@ -344,6 +355,7 @@ def allocate_task_slots(
     conflicts: List[Dict[str, Any]] = []
 
     buf_delta = timedelta(minutes=buffer_minutes)
+    day_load: Dict[date, int] = {}
 
     while remaining_tasks:
         ready_tasks = []
@@ -369,10 +381,8 @@ def allocate_task_slots(
         duration_min = int(task.get("duration_minutes") or DEFAULT_TASK_MINUTES)
         needed_delta = timedelta(minutes=duration_min)
 
-        due_limit = normalize_task_deadline(
-            task.get("due_date") if task.get("due_date") is not None else task.get("deadline"),
-            zone=zone,
-        )
+        raw_due_val = _raw_due(task)
+        due_limit = normalize_task_deadline(raw_due_val, zone=zone)
 
         tid = task.get("id")
         prereqs = live_prereqs(tid)
@@ -384,6 +394,7 @@ def allocate_task_slots(
         placed = False
         earliest_candidate_start: Optional[datetime] = None
 
+        candidates: List[Tuple[int, datetime, datetime]] = []
         for i, block in enumerate(free_blocks):
             b_start, b_end = block[0], block[1]
             slot_start = max(b_start, earliest_allowed_start)
@@ -398,16 +409,25 @@ def allocate_task_slots(
                 earliest_candidate_start = slot_start
 
             if due_limit and slot_end > due_limit:
-                raw_due = task.get("due_date") if task.get("due_date") is not None else task.get("deadline")
-                conflicts.append({
-                    "task_id": task.get("id"),
-                    "title": task.get("title"),
-                    "due_date": str(raw_due) if raw_due is not None else None,
-                    "earliest_available": slot_start.isoformat(),
-                    "issue": "Cannot be scheduled before deadline with current calendar load.",
-                })
+                if not any(c.get("task_id") == task.get("id") for c in conflicts):
+                    conflicts.append({
+                        "task_id": task.get("id"),
+                        "title": task.get("title"),
+                        "due_date": str(raw_due_val) if raw_due_val is not None else None,
+                        "earliest_available": slot_start.isoformat(),
+                        "issue": "Cannot be scheduled before deadline with current calendar load.",
+                    })
+                break  # blocks are chronological: every later block is past the due time too
+            candidates.append((i, slot_start, slot_end))
+            if not spread_days:
                 break
 
+        placed = bool(candidates)
+        if candidates:
+            if spread_days:
+                candidates.sort(key=lambda c: (day_load.get(c[1].astimezone(zone).date(), 0), c[1]))
+            i, slot_start, slot_end = candidates[0]
+            b_start, b_end = free_blocks[i][0], free_blocks[i][1]
             scheduled.append({
                 "task_id": task.get("id"),
                 "title": task.get("title"),
@@ -418,6 +438,8 @@ def allocate_task_slots(
                 "scheduled_end": slot_end.isoformat(),
                 "has_deadline": due_limit is not None,
             })
+            day_key = slot_start.astimezone(zone).date()
+            day_load[day_key] = day_load.get(day_key, 0) + duration_min
 
             if tid is not None:
                 scheduled_map[int(tid)] = {
@@ -434,11 +456,9 @@ def allocate_task_slots(
                 new_pieces.append([after_start, b_end])
 
             free_blocks[i:i + 1] = new_pieces
-            placed = True
-            break
 
         if not placed:
-            raw_due = task.get("due_date") if task.get("due_date") is not None else task.get("deadline")
+            raw_due = raw_due_val
             if due_limit:
                 if not any(c.get("task_id") == task.get("id") for c in conflicts):
                     conflicts.append({

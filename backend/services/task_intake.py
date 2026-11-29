@@ -112,7 +112,7 @@ def _preview_text(items: list[dict], parsed: ParsedIntake, tz_name: str) -> str:
         )
     if parsed.skipped:
         notes.append("Skipped (no usable task name): " + "; ".join(f'"{s}"' for s in parsed.skipped))
-    notes.extend(f'I couldn\'t turn this into a task: "{u}"' for u in parsed.unparsed)
+    notes.extend(f'Could not parse: "{u}" (not added, and I did not guess a task or a time for it)' for u in parsed.unparsed)
     confirm_hint = 'Reply "Confirm" to add it' if n == 1 else f'Reply "Confirm" to add all {n}'
     notes.append(f'Times are in {tz_name}. {confirm_hint}, or "Cancel".')
     return "\n".join(lines + [""] + notes)

@@ -68,7 +68,6 @@ from backend.services.chat_stream_extras import (
     mark_message_state,
     no_retry_client,
     orchestrate_with_early_commit,
-    CURRENT_FACTS_OFFLINE_PREFIX,
     run_web_fallback,
     should_search_web,
     specialist_answer_events,
@@ -1202,8 +1201,11 @@ async def _generate_chat_events(
                 final_skill = "search_web"
 
         if final_skill != "search_web" and is_current_facts_question(message) and full_text.strip():
-            if not full_text.startswith(CURRENT_FACTS_OFFLINE_PREFIX):
-                full_text = f"{CURRENT_FACTS_OFFLINE_PREFIX} {full_text}"
+            from backend.services.chat_offline_facts import offline_current_facts_text
+
+            offline_text = offline_current_facts_text(full_text)
+            if offline_text != full_text:
+                full_text = offline_text
                 yield f"data: {json.dumps({'type': 'replace', 'value': full_text})}\n\n"
 
         fixed_text = correct_weekday_date_pairs(full_text, user_today, user_tz_name)

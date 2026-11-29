@@ -439,7 +439,8 @@ _MONTHS = frozenset({
     "january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
     "november", "december", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
 })
-_REL_DAYS = frozenset({"today", "tonight", "tomorrow", "tmrw", "noon", "midnight", "eod"})
+_REL_DAYS = frozenset({"today", "tonight", "tomorrow", "tmrw", "noon", "midnight", "eod", "kal", "aaj", "parso"})
+_HINGLISH_DAYPART = frozenset({"subah", "subha", "savere", "dopahar", "dophar", "shaam", "sham", "raat", "baje"})
 _CONNECTORS = frozenset({"at", "of", "the", "on", ","})
 _LEFT_MARKERS = frozenset({"due", "by", "on", "at", "before", "until", "for", "next", "this"})
 _JOINERS = frozenset({"at", "by", "on", "for", "due", "and", "before", "until", "to", "the", "in", "under"})
@@ -458,6 +459,11 @@ _START_VERBS = frozenset({
 _AREA_SUFFIX = frozenset({"area", "domain", "category", "project", "list"})
 _NOT_AREA = frozenset({"the", "a", "an", "my", "pressure", "control", "review", "way", "time", "pm", "am"})
 MAX_CLAUSES = MAX_ITEMS
+# Words that carry no task on their own ("and then that thing"); a clause made only of these is reported.
+_FILLER = frozenset({
+    "then", "that", "thing", "things", "stuff", "this", "these", "those", "it", "something", "anything", "other",
+    "another", "also", "so", "ok", "okay", "like", "um", "uh", "hmm", "etc", "whatever", "some", "more", "too",
+})
 
 
 def _norm_tok(tok: str) -> str:
@@ -474,7 +480,11 @@ def _date_flags(tokens: list[str]) -> list[bool]:
     for i, t in enumerate(low):
         prev_t = low[i - 1] if i else ""
         next_t = low[i + 1] if i + 1 < n else ""
-        if t in _MONTHS:
+        if t in _HINGLISH_DAYPART:
+            flags[i] = True
+        elif _SMALL_NUM.match(t) and (prev_t in _HINGLISH_DAYPART or next_t == "baje"):
+            flags[i] = True
+        elif t in _MONTHS:
             if _SMALL_NUM.match(next_t) or _ORDINAL.match(next_t) or _SMALL_NUM.match(prev_t) or _ORDINAL.match(prev_t):
                 flags[i] = True
         elif _SMALL_NUM.match(t):
@@ -489,6 +499,18 @@ def _date_flags(tokens: list[str]) -> list[bool]:
 
 def _has_date_word(tokens: list[str]) -> bool:
     return any(_date_flags(tokens))
+
+
+def _has_content_word(tokens: list[str]) -> bool:
+    """True when a clause has a real word that is not a date, a joiner or filler ("then that thing")."""
+    flags = _date_flags(tokens)
+    for tok, flag in zip(tokens, flags):
+        w = _norm_tok(tok)
+        if flag or not w.isalpha() or len(w) < 2:
+            continue
+        if w not in _LEFT_MARKERS and w not in _JOINERS and w not in _FILLER and w not in _PREFIX_WORDS:
+            return True
+    return False
 
 
 def _has_title_word(tokens: list[str]) -> bool:
@@ -517,7 +539,7 @@ def split_task_clauses(message: str) -> list[str]:
             tokens = seg.replace(",", " , ").split()
             pieces: list[list[str]] = [[]]
             for tok in tokens:
-                if _norm_tok(tok) in ("and", "plus") or tok == ",":
+                if _norm_tok(tok) in ("and", "plus", "aur") or tok == ",":
                     if pieces[-1]:
                         pieces.append([])
                     continue
@@ -531,6 +553,7 @@ def split_task_clauses(message: str) -> list[str]:
                     or not any(c.isalpha() for c in " ".join(piece))
                     or (_has_date_word(piece) and _has_title_word(piece))
                     or _norm_tok(piece[0]) in _START_VERBS
+                    or (not _has_content_word(piece) and not _has_date_word(piece))
                 )
                 if starts_new:
                     merged.append(piece)
@@ -600,16 +623,21 @@ def parse_clause(clause: str) -> Optional[IntakeItem]:
                 due_tokens.insert(0, tokens[i])
             i -= 1
     title_tokens = [t for i, t in enumerate(tokens) if not in_run[i] and i not in drop]
+    title_tokens = [t for i, t in enumerate(title_tokens) if not (i and _norm_tok(t) == "and" == _norm_tok(title_tokens[i - 1]))]
     while title_tokens and _norm_tok(title_tokens[-1]) in _JOINERS:
         title_tokens.pop()
     while title_tokens and _norm_tok(title_tokens[0]) in _JOINERS:
         title_tokens.pop(0)
     title = " ".join(title_tokens).strip(" -–—@,:;.")
-    if title_problem(title) or not any(c.isalpha() for c in title):
+    if title_problem(title) or not any(c.isalpha() for c in title) or not _has_content_word(title.split()):
         return None
     due_text = " ".join(due_tokens)
     clock, notes = None, None
     t24, t12, _, _ = _extract_embedded_time(f"at {due_text}") if due_text else (None, None, None, None)
+    if not t24 and due_text:
+        from backend.router_helpers import _parse_hinglish_time
+
+        t24, t12 = _parse_hinglish_time(due_text.lower())
     if t24 and t12:
         clock, notes = t24, f"by {t12}"
     domain = _area_slug(area) if area else (paren_domain or "general")

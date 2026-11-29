@@ -148,7 +148,16 @@ def match_opportunities(target: str, items: List[Any]) -> List[Dict[str, Any]]:
     scored.sort(key=lambda x: x[0], reverse=True)
     top_score = scored[0][0]
     tied = [item for s, item in scored if abs(s - top_score) < 0.05]
-    return [tied[0]] if len(tied) == 1 else tied[:5]
+    if len(tied) == 1:
+        return tied
+
+    def _closeness(o: Dict[str, Any]) -> float:
+        c, r = o["company_name"].lower(), o["role_title"].lower()
+        return max(difflib.SequenceMatcher(None, target_clean, f"{c} {r}").ratio(),
+                   difflib.SequenceMatcher(None, target_clean, f"{r} {c}").ratio())
+
+    tied.sort(key=_closeness, reverse=True)  # the listing the user named comes first, so it is never cut off
+    return tied[:5]
 
 
 def _disambiguation_prompt(count: int) -> str:
@@ -358,7 +367,7 @@ async def handle_chat_extra_actions_stream(
         else:
             candidates = matches[:3]
             items_str = " ".join(f"{i}) '{o['role_title']} @ {o['company_name']}'" for i, o in enumerate(candidates, 1))
-            resp_msg = f"Which one: {items_str}?"
+            resp_msg = f"Which one? {items_str}. {_disambiguation_prompt(len(candidates)).replace('Which one? ', '')}"
             pending = await create_chat_pending_action(
                 conn, action="add_to_watchlist_disambiguation", task_ids=[o["id"] for o in candidates],
                 task_titles=candidates, count=len(candidates), owner_identity=owner_identity,
