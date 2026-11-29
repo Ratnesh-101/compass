@@ -15,6 +15,14 @@ import logging
 
 logger = logging.getLogger("compass.memory.chat_pending")
 
+# A Confirm/Cancel card stays valid this long. Callers may ask for longer, never shorter.
+PENDING_TTL_MINUTES = 30
+PENDING_MAX_TTL_MINUTES = 120
+EXPIRED_NOTICE = (
+    "That confirmation expired after 30 minutes, so nothing was changed. "
+    "Please say what you want to do again and I will set up a fresh confirmation."
+)
+
 
 async def create_chat_pending_action(
     conn: Any,
@@ -24,13 +32,15 @@ async def create_chat_pending_action(
     count: int,
     owner_identity: str,
     conversation_id: str,
-    expires_minutes: int = 5,
+    expires_minutes: int = PENDING_TTL_MINUTES,
 ) -> Dict[str, Any]:
     """Create a new pending action for user confirmation.
     
     Any existing pending action for the same user and conversation is superseded/cancelled.
     """
-    expires_at = datetime.now(timezone.utc) + timedelta(minutes=min(expires_minutes, 5))
+    expires_at = datetime.now(timezone.utc) + timedelta(
+        minutes=min(max(expires_minutes, PENDING_TTL_MINUTES), PENDING_MAX_TTL_MINUTES)
+    )
     
     # Cancel any older pending action for this user & conversation
     await conn.execute(
@@ -93,6 +103,36 @@ async def get_active_chat_pending_action(
         except Exception:
             d["task_titles"] = []
     return d
+
+
+async def pop_expired_chat_pending_action(
+    conn: Any,
+    owner_identity: str,
+    conversation_id: str,
+    within_hours: int = 24,
+) -> Optional[Dict[str, Any]]:
+    """Return and close the newest card that timed out while still unanswered, else None.
+
+    Closing it (status = expired) means the user is told about the expiry only once.
+    """
+    row = await conn.fetchrow(
+        """
+        UPDATE chat_pending_actions
+        SET status = 'expired'
+        WHERE id = (
+            SELECT id FROM chat_pending_actions
+            WHERE owner_identity = $1 AND conversation_id = $2
+              AND status = 'pending' AND expires_at <= now()
+              AND expires_at > now() - make_interval(hours => $3)
+            ORDER BY created_at DESC LIMIT 1
+        ) AND status = 'pending'
+        RETURNING id, action, count
+        """,
+        owner_identity,
+        conversation_id,
+        within_hours,
+    )
+    return dict(row) if row else None
 
 
 async def resolve_chat_pending_action(

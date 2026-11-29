@@ -271,8 +271,12 @@ def is_chat_delete_intent(message: str) -> Tuple[bool, bool, str]:
     
     Returns (is_delete, is_clear_all, target_query).
     """
-    msg = message.lower().strip().rstrip(".!?")
-    
+    from backend.services.instruction_scope import instruction_only
+    from backend.services.chat_account_guard import is_account_deletion_request
+    if is_account_deletion_request(message):
+        return False, False, ""  # never a task delete; the account guard answers it
+    msg = instruction_only(message).lower().strip().rstrip(".!?")  # never read a note/pasted block
+
     for lead in _POLITE_LEADS:
         if msg.startswith(lead):
             msg = msg[len(lead):].strip()
@@ -446,7 +450,16 @@ _AFTER_CREATION_PHRASE = re.compile(
 
 
 def _extract_task_creation_args(message: str) -> dict:
-    """Extract title, domain, due_date, time_str, and priority from natural language."""
+    """Extract title, domain, due_date, time_str and priority; a trailing "note: ..." is kept as plain data."""
+    from backend.services.instruction_scope import split_task_note
+    head, note = split_task_note(message)
+    res = _extract_task_creation_core(head)
+    if note:
+        res["notes"] = f"{res['notes']}\n{note}"[:2000] if res.get("notes") else note[:2000]
+    return res
+
+
+def _extract_task_creation_core(message: str) -> dict:
     norm = normalize_task_intent_text(message)
     msg = norm.strip()
     msg_lower = msg.lower()
@@ -1234,6 +1247,9 @@ def _fallback_route(
     unsupported = unsupported_capability_reply(message)
     if unsupported:
         return None, None, unsupported
+    from backend.services.chat_account_guard import is_account_deletion_request, wants_bulk_complete
+    if is_account_deletion_request(message):
+        return "account_guard", {"bulk_complete": wants_bulk_complete(message)}, ""
 
     msg_lower = message.lower()
 

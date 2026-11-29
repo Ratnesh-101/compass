@@ -683,8 +683,10 @@ async def _generate_chat_events(
         target_msg_id = getattr(req, "target_message_id", None)
         target_msg_content = getattr(req, "target_message_content", None)
 
+        from backend.services.chat_account_guard import is_account_deletion_request
         is_safety_intent = (
-            (unsupported_capability_reply(message) is not None)
+            is_account_deletion_request(message)
+            or (unsupported_capability_reply(message) is not None)
             or is_pending_action_confirm(message)
             or is_pending_action_cancel(message)
             or is_chat_delete_intent(message)[0]

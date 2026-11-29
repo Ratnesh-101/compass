@@ -152,7 +152,8 @@ def parse_task_action_intent(message: str) -> Optional[dict]:
     """
     if not message or not isinstance(message, str):
         return None
-    raw = message.replace("\u2019", "'").replace("\u2018", "'").strip()
+    from backend.services.chat_account_guard import task_instruction_text
+    raw = task_instruction_text(message).replace("\u2019", "'").replace("\u2018", "'").strip()
     if not raw or raw.endswith("?"):
         return None
     from backend.services.chat_followup_edit import parse_titled_delete, parse_titled_edit, split_retraction

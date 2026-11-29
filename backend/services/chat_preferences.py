@@ -16,6 +16,7 @@ from backend.memory.chat_pending import (
 )
 from backend.memory import structured, conversations
 from backend.memory.db import get_pool
+from backend.services.instruction_scope import instruction_only, is_add_task_instruction
 from backend.router_helpers import (
     ORDINAL_REPLIES,
     is_pending_action_confirm,
@@ -89,6 +90,10 @@ def parse_preferences_intent(message: str) -> Optional[dict]:
     if not message or not isinstance(message, str):
         return None
 
+    # Read only the user's own instruction: never a task note, quoted text or a pasted/fenced block.
+    message = instruction_only(message, strip_quotes=True)
+    if is_add_task_instruction(message):
+        return None  # "add task ... <anything>" is task content, not a settings change
     # Collapse every whitespace run to a single space and cap at 600 characters
     message = " ".join(message.split())[:600]
     if not message or not CUE_RE.search(message):
