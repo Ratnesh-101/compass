@@ -108,7 +108,9 @@ async def flag_overdue_tasks(conn: asyncpg.Connection, dry_run: bool = False) ->
         return 0
 
     logger.info(f"  [1/3] Found {count} overdue task(s):")
-    for t in overdue_tasks:
+    for i, t in enumerate(overdue_tasks):
+        if i % 200 == 199:
+            await asyncio.sleep(0)
         days_late = (today - t["due_date"]).days
         logger.info(f"    ⚠️  [#{t['id']}] '{t['title']}' ({t['domain']}) was due {t['due_date']} ({days_late}d ago)")
 
@@ -227,7 +229,9 @@ async def deduplicate_vectors(
 
     to_remove = set()
     logger.info(f"  [2/3] Found {len(duplicates)} duplicate vector pair(s):")
-    for d in duplicates:
+    for i, d in enumerate(duplicates):
+        if i % 200 == 199:
+            await asyncio.sleep(0)  # keep the event loop responsive on large result sets
         to_remove.add(d["remove_id"])
         sim_pct = round(d["similarity"] * 100, 2)
         logger.info(f"    🔄 Chunk #{d['remove_id']} is {sim_pct}% similar to #{d['keep_id']} (pruning #{d['remove_id']})")
@@ -307,6 +311,7 @@ async def archive_stale_threads(
     archived_count = 0
 
     for c in stale_convs:
+        await asyncio.sleep(0)  # yield between conversations (summarize/embed are slow)
         cid = c["id"]
         rows = await conn.fetch(
             "SELECT role, content FROM messages WHERE conversation_id = $1 ORDER BY created_at ASC",
@@ -416,6 +421,7 @@ async def trigger_proactive_nightly_run(
             enable_critic=False,
         ):
             steps.append(step)
+            await asyncio.sleep(0)
 
         logger.info(f"  [4/4] ✅ Completed Proactive Nightly Briefing ({len(steps)} steps). Persisted as {run_id}.")
         return {
@@ -443,7 +449,7 @@ async def check_slipped_schedules(conn: asyncpg.Connection, pool: Any = None, dr
     from backend.services.calendar import get_calendar_freebusy
 
     tasks = await list_tasks(conn, include_demo=False, all_tenants=True)  # internal cross-tenant maintenance job
-    slipped = find_slipped_tasks(tasks)
+    slipped = await asyncio.to_thread(find_slipped_tasks, tasks)
     if not slipped:
         logger.info("  [5/5] Slipped schedule check: 0 tasks slipped past end time.")
         return {"slipped_count": 0, "affected_count": 0, "rescheduled_count": 0}
@@ -453,7 +459,9 @@ async def check_slipped_schedules(conn: asyncpg.Connection, pool: Any = None, dr
     now = datetime.now(timezone.utc)
     busy = await get_calendar_freebusy(now, now + timedelta(days=7), pool=pool, all_tenants=True)  # internal job
     windows = get_available_windows(busy, now, now + timedelta(days=7))
-    replan = replan_slipped_tasks(slipped, tasks, dependencies=dep_map, available_windows=windows)
+    replan = await asyncio.to_thread(
+        replan_slipped_tasks, slipped, tasks, dependencies=dep_map, available_windows=windows
+    )
     logger.info(f"    ⚡ Reactive re-plan computed: {replan['summary']}")
     return {
         "slipped_count": len(slipped),
@@ -502,11 +510,18 @@ async def run_consolidation(
         return {"status": "skipped", "reason": "already_running"}
 
     try:
+        # Yield to the event loop between stages so the web server keeps serving requests when this
+        # runs in-process. Stages are async I/O; CPU-bound scheduling is offloaded to a thread.
         overdue_count = await flag_overdue_tasks(conn, dry_run=dry_run)
+        await asyncio.sleep(0)
         pruned_count = await deduplicate_vectors(conn, threshold=similarity_threshold, dry_run=dry_run)
+        await asyncio.sleep(0)
         archived_count = await archive_stale_threads(conn, client, stale_days=stale_thread_days, dry_run=dry_run)
+        await asyncio.sleep(0)
         proactive_res = await trigger_proactive_nightly_run(conn, client, dry_run=dry_run, pool=pool)
+        await asyncio.sleep(0)
         slipped_res = await check_slipped_schedules(conn, pool=pool, dry_run=dry_run)
+        await asyncio.sleep(0)
 
         # Cleanup stale rate limit buckets and expired guest sessions
         from backend.services.rate_limiter import cleanup_stale_rate_limit_buckets

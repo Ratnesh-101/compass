@@ -31,6 +31,7 @@ from fastapi import HTTPException
 
 from backend.services import budget_context
 from backend.services.budgets import check_run_limits, BudgetExceededError
+from backend.services.tavily_messages import TAVILY_LIMIT_MESSAGE
 from backend.services.tavily import (
     tavily_available,
     search as tavily_search,
@@ -875,7 +876,7 @@ async def _run_tavily_research(
                 "status": "unavailable",
                 "verdict": "COULD_NOT_CHECK",
                 "reason": "budget",
-                "summary": "Could not check online right now (daily online-check limit reached; try again after 05:30 IST).",
+                "summary": TAVILY_LIMIT_MESSAGE,
                 "capped": True,
                 "evidence_ledger": [],
                 "sources": [],

@@ -33,6 +33,7 @@ KNOWN_ROUTE_METADATA = {
     ("/api/agent/runs", "GET"): ("_get_current_identity", "WHERE user_id = $1 or caller run isolation", "test_agent_execution.py::test_list_runs"),
     ("/api/agent/runs/{run_id}", "GET"): ("_get_current_identity", "Ownership check against run owner", "test_agent_execution.py::test_get_run_detail"),
     ("/api/agent/trigger-nightly", "POST"): ("verify_nightly_or_admin_token (NIGHTLY_JOB_TOKEN or AUTH_TOKEN)", "Scoped NIGHTLY_JOB_TOKEN (this route only) or admin AUTH_TOKEN via hmac.compare_digest strictly", "test_nightly_job.py::test_trigger_nightly_admin_auth"),
+    ("/api/agent/trigger-nightly/status", "GET"): ("verify_nightly_or_admin_token (NIGHTLY_JOB_TOKEN or AUTH_TOKEN)", "Same scoped token as the trigger; returns only job state", "test_nightly_job.py::test_nightly_status_and_background_start"),
     ("/api/agent/undo", "POST"): ("_get_current_identity", "Identity ownership verified against agent_audit_log (IDOR safe)", "test_round4_hardening.py::test_cross_identity_agent_undo_isolation_negative"),
     ("/api/auth/logout", "POST"): ("None", "Clears session cookies compass_session, compass_guest_token", "test_api_endpoints.py::test_logout_endpoint"),
     ("/api/auth/me", "GET"): ("_get_current_identity", "Returns caller identity or 401", "test_api_endpoints.py::test_session_endpoint"),
@@ -230,6 +231,7 @@ NEGATIVE_CROSS_IDENTITY_TESTS = {
     ("/api/agent/run", "POST"): "tests/test_round5_hardening.py::test_cross_identity_agent_undo_isolation_negative",
     ("/api/agent/runs", "GET"): "tests/test_round5_hardening.py::test_cross_identity_agent_undo_isolation_negative",
     ("/api/agent/runs/{run_id}", "GET"): "tests/test_round5_hardening.py::test_cross_identity_agent_undo_isolation_negative",
+    ("/api/agent/trigger-nightly/status", "GET"): ("verify_nightly_or_admin_token (NIGHTLY_JOB_TOKEN or AUTH_TOKEN)", "Same scoped token as the trigger; returns only job state", "test_nightly_job.py::test_nightly_status_and_background_start"),
     ("/api/agent/undo", "POST"): "tests/test_round5_hardening.py::test_cross_identity_agent_undo_isolation_negative",
 
     # Calendar & Scheduling user operations

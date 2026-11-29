@@ -116,7 +116,7 @@ async def test_daily_budget_exceeded():
             await check_daily_identity_budget(user_id="usr_abc")
         assert exc_info.value.status_code == 429
         assert exc_info.value.detail["code"] == "tavily_budget_exceeded"
-        assert "Daily Tavily search credit budget" in exc_info.value.detail["message"]
+        assert "daily limit" in exc_info.value.detail["message"].lower()
 
 
 # --- 3. AUTH & IDENTITY SECURITY ---

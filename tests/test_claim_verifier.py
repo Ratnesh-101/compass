@@ -479,3 +479,21 @@ def test_router_second_call_within_20s_is_429_and_success_returns_report(
     assert exc.value.status_code == 429
     detail = str(exc.value.detail)
     assert detail and "Traceback" not in detail
+
+
+def test_verify_limit_reached_uses_shared_message():
+    from backend.services.tavily_messages import TAVILY_LIMIT_MESSAGE
+
+    class _Capped(Exception):
+        status_code = 429
+
+    async def search(query, **kw):
+        raise _Capped("cap")
+
+    content = _content(
+        experience=[ResumeExperienceItem(company="Northwind Labs Pvt Ltd", role_title="Dev")]
+    )
+    report = _run(cv.verify_claims(content, search=search, fetch=None))
+    assert _status(_checks(report)[0]) == "cannot_check"
+    assert _get(report, "notice") == TAVILY_LIMIT_MESSAGE
+    assert "not available at the moment" not in str(_get(report, "notice"))
