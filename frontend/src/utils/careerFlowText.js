@@ -45,6 +45,16 @@ export function summarizeTopMatchesResult(result) {
   return { tone: 'info', message: result?.message || 'Nothing was prepared.', lines, preparedCount: 0, needsResume: false }
 }
 
+/** "B.Tech in Computer Science": the field is added only when the degree does not already name it. */
+export function formatDegreeWithField(degree, field) {
+  const deg = String(degree || '').trim()
+  const fld = String(field || '').trim()
+  if (!deg) return fld
+  if (!fld) return deg
+  const norm = (s) => ` ${s.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim()} `
+  return norm(deg).includes(norm(fld)) ? deg : `${deg} in ${fld}`
+}
+
 /** Short "what we read" lines for the resume the student just uploaded. Nothing is invented. */
 export function summarizeResumeImport(content) {
   const c = content || {}
@@ -55,7 +65,7 @@ export function summarizeResumeImport(content) {
   const edu = Array.isArray(c.education) ? c.education[0] : null
   if (edu) {
     const years = edu.start_year || edu.end_year ? ` (${[edu.start_year, edu.end_year].filter(Boolean).join('-')})` : ''
-    const study = [edu.degree, edu.field_of_study].filter(Boolean).join(' in ')
+    const study = formatDegreeWithField(edu.degree, edu.field_of_study)
     const text = [study, edu.institution].filter(Boolean).join(', ')
     if (text) lines.push(`${text}${years}`)
     if (edu.cgpa_or_grade) lines.push(`CGPA / grade: ${edu.cgpa_or_grade}`)

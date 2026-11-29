@@ -52,9 +52,11 @@ from backend.services.radar_prediction import estimate_recruitment_cycle
 from backend.services.radar_quality import (
     count_eligible_matches,
     dedupe_opportunities,
+    is_technical_profile,
     profile_country_of,
     recommendation_rank_key,
     refine_listings,
+    role_fit_weight,
 )
 from backend.services.radar_sync import run_radar_sync
 from backend.services.radar_verifier import is_fetch_failure, should_demote_after_failure, verify_opportunity_status
@@ -154,6 +156,8 @@ async def list_opportunities_endpoint(
     user_id = _get_or_create_user_id(request)
     profile = await get_user_opportunity_profile(user_id)
 
+    technical = is_technical_profile(profile)
+
     raw_items, total = await get_all_opportunities(
         user_id=user_id,
         status=status,
@@ -165,14 +169,20 @@ async def list_opportunities_endpoint(
         india_only=india_only,
         verified_only=verified_only,
         recent_24h=recent_24h,
-        page=page,
-        page_size=page_size,
+        # Demotion needs the whole candidate set: a page slice would only reorder within itself.
+        page=1 if technical else page,
+        page_size=1000 if technical else page_size,
     )
 
     # Same rules as the recommendations: merged duplicates, no senior or clearance-only roles, and with the
     # India filter on, no listings from other countries. The tab must never contradict its own heading.
     visible = refine_listings(raw_items, profile_country_of(profile), country_filter=india_only)
     enriched = [_enrich_opportunity(item, profile) for item in visible]
+    if technical:
+        # Stable sort: the stored order is kept, HR/payroll/talent roles move after the technical ones.
+        enriched.sort(key=lambda o: role_fit_weight(o, profile))
+        start = (page - 1) * page_size
+        enriched = enriched[start:start + page_size]
     return OpportunitiesListResponse(
         opportunities=enriched,
         total=total,
@@ -269,7 +279,9 @@ async def get_upcoming_opportunities(request: Request):
     raw_items, _ = await get_all_opportunities(
         user_id=user_id, statuses=OPENING_SOON_STATUSES, page=1, page_size=100
     )
-    return [_enrich_opportunity(item, profile) for item in raw_items]
+    enriched = [_enrich_opportunity(item, profile) for item in raw_items]
+    enriched.sort(key=lambda o: role_fit_weight(o, profile))
+    return enriched
 
 
 @router.get("/analytics", response_model=OpportunityOverviewStats)
@@ -284,7 +296,7 @@ async def get_radar_analytics_endpoint(request: Request, india_only: bool = Quer
         shown = await recommended_for_user(user_id, profile, india_only=india_only)
         opened = await list_open_opportunities(user_id, india_only=india_only, limit=None, profile=profile)
         # Count by id across the Recommended list and the Open Now list: an eligible card is counted once.
-        stats_dict["strong_matches_count"] = count_eligible_matches(shown, opened)
+        stats_dict["strong_matches_count"] = count_eligible_matches(shown, opened, profile=profile)
     except Exception:
         logger.warning("Could not align radar counters with the recommendation list", exc_info=True)
     return OpportunityOverviewStats(**stats_dict)

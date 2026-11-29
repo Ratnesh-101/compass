@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from backend.services.user_timezone import resolve_timezone_name, resolve_zone
+from backend.services.user_timezone import display_zone_name, resolve_timezone_name, resolve_zone
 
 logger = logging.getLogger("compass.chat_plan_week")
 
@@ -130,14 +130,15 @@ def build_week_plan(
     for tid, t in by_id.items():  # open tasks the scheduler neither placed nor reported
         add_unplaced(tid, t)
 
+    shown = display_zone_name(name)
     lines: List[str] = []
     if blocks:
-        label = (_parse(blocks[0]["scheduled_start"]) or now).astimezone(zone).strftime("%Z") or name
-        lines += [f"### Schedule Plan ({heading}, {name} {label})", "",
+        label = (_parse(blocks[0]["scheduled_start"]) or now).astimezone(zone).strftime("%Z") or shown
+        lines += [f"### Schedule Plan ({heading}, {shown} {label})", "",
                   "| Task | Date | Time | Timezone |", "| :--- | :--- | :--- | :--- |"]
         for b in blocks:
             s, e = _parse(b["scheduled_start"]).astimezone(zone), _parse(b["scheduled_end"]).astimezone(zone)  # type: ignore[union-attr]
-            lines.append(f"| {_cell(b.get('title'))} | {s.strftime('%a %b')} {s.day} | {_clock(s)} - {_clock(e)} | {name} ({s.strftime('%Z') or label}) |")
+            lines.append(f"| {_cell(b.get('title'))} | {s.strftime('%a %b')} {s.day} | {_clock(s)} - {_clock(e)} | {shown} ({s.strftime('%Z') or label}) |")
     else:
         lines.append("I couldn't place any of your open tasks on your calendar.")
     if unplaced:

@@ -194,6 +194,22 @@ export function getEligibilityBadge(classification) {
   }
 }
 
+// A scraped "company" that is really a batch label ("Batch: 2027/2028", "Class of 2028") is not an employer.
+const BATCH_LABEL_RE = /^(?:batch|class of|graduating|year)\b[\s:]*[0-9][0-9\s/,&-]*$/i
+
+// Company name for the card. When the stored name is only a batch label, show the programme or organisation
+// instead (the acronym in the role title, then the source name) and return the batch for its own chip.
+export function resolveCompany(opportunity, role) {
+  const raw = cleanText(opportunity?.company_name)
+  if (raw && !BATCH_LABEL_RE.test(raw)) return { company: raw, batchFromName: null }
+  let programme = null
+  if (raw) {
+    const acronym = /\(([A-Z][A-Z0-9]{1,9})\)/.exec(role || '')
+    const src = opportunity?.sources?.[0]?.source_name || opportunity?.source_identifier
+    programme = (acronym && acronym[1]) || cleanText(src) || null
+  }
+  return { company: programme || 'Company', batchFromName: raw ? raw.replace(/\s+/g, ' ') : null }
+}
 export function cleanOpportunity(opportunity, now = new Date()) {
   if (!opportunity || typeof opportunity !== 'object') {
     return {
@@ -210,8 +226,8 @@ export function cleanOpportunity(opportunity, now = new Date()) {
     }
   }
 
-  const company = cleanText(opportunity.company_name) || 'Company'
   const role = cleanText(opportunity.role_title) || 'Internship Opportunity'
+  const { company, batchFromName } = resolveCompany(opportunity, role)
   const salary = cleanText(opportunity.compensation)
 
   const locationLine = formatJobLocation({
@@ -257,10 +273,12 @@ export function cleanOpportunity(opportunity, now = new Date()) {
 
   // Restrictions (Drop separate "Location: India" tag per rule 4)
   const restrictions = []
+  if (batchFromName) restrictions.push(batchFromName)
   const req = opportunity.requirements
   if (req && typeof req === 'object') {
     if (req.eligible_graduation_years && req.eligible_graduation_years.length > 0) {
-      restrictions.push(`Batch: ${req.eligible_graduation_years.join('/')}`)
+      const batch = `Batch: ${req.eligible_graduation_years.join('/')}`
+      if (!restrictions.includes(batch)) restrictions.push(batch)
     }
     if (req.eligible_academic_years && req.eligible_academic_years.length > 0) {
       restrictions.push(`Year: ${req.eligible_academic_years.join('/')}`)

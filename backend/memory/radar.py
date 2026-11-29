@@ -1310,6 +1310,8 @@ def _enrich_opportunity(opp: OpportunityOut, profile: Optional[UserOpportunityPr
 
     from backend.services.radar_eligibility import evaluate_eligibility
     cls, explanation, reasons = evaluate_eligibility(opp, profile)
+    from backend.services.radar_quality import apply_role_relevance
+    cls, explanation = apply_role_relevance(cls, explanation, opp.role_title or "", profile)
     opp.eligibility_classification = cls
     opp.eligibility_explanation = explanation
     opp.eligibility_reasons = reasons
@@ -1371,7 +1373,7 @@ async def get_radar_overview_stats(user_id: str, india_only: bool = False) -> Di
 
     verified_open_opps = await list_open_opportunities(user_id, india_only=india_only, limit=None, profile=profile)
     from backend.services.radar_quality import count_eligible_matches
-    strong_matches_count = count_eligible_matches(strong_candidates, verified_open_opps) if profile else 0
+    strong_matches_count = count_eligible_matches(strong_candidates, verified_open_opps, profile=profile) if profile else 0
     verified_open_cnt = sum(1 for o in verified_open_opps if is_fresh_open(o))
 
     pool = await get_pool()

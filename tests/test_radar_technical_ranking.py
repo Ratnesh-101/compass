@@ -65,10 +65,10 @@ def test_chat_scoring_and_radar_share_the_same_non_tech_list():
     assert radar_handler._NON_TECH_RE is radar_quality.NON_TECH_ROLE_RE
 
 
-def test_eligible_matches_counts_distinct_eligible_cards():
+def test_eligible_matches_counts_distinct_eligible_and_possible_cards():
     recommended = [_opp(1, "SWE Intern", EC.ELIGIBLE), _opp(2, "ML Intern", EC.POTENTIAL_MATCH)]
     open_now = [_opp(1, "SWE Intern", EC.ELIGIBLE), _opp(3, "Web Intern", EC.ELIGIBLE)]
-    assert count_eligible_matches(recommended, open_now) == 2
+    assert count_eligible_matches(recommended, open_now) == 3
     # an eligible card on the Open Now list counts even when the recommended list is empty
     assert count_eligible_matches([], open_now) == 2
     assert count_eligible_matches([], []) == 0
