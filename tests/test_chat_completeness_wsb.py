@@ -648,7 +648,7 @@ def _profile():
 
 def test_candidate_profile_block_has_the_facts():
     block = format_candidate_profile(_profile(), "Priya Sharma")
-    for expected in ("Priya Sharma", "B.Tech Computer Science", "3rd year", "2027", "Python, SQL", "8.4/10"):
+    for expected in ("Priya Sharma", "B.Tech in Computer Science", "3rd year", "2027", "Python, SQL", "8.4/10"):
         assert expected in block
     assert "do not ask the user" in block
 
