@@ -29,6 +29,7 @@ from backend.services.chat_idempotency import (
     set_commit_listener,
 )
 from backend.services.streaming_filter import StreamingThinkFilter
+from backend.services.tavily_messages import record_web_failure
 from backend.services.token_budget import CONTINUE_PROMPT
 
 logger = logging.getLogger("compass.services.chat_stream_extras")
@@ -676,6 +677,7 @@ async def run_web_fallback(message: str, pool: Any) -> Optional[Dict[str, Any]]:
     caller then falls through unchanged. Budgets are enforced inside the Tavily service itself."""
     from backend.services import budget_context, tavily as tavily_service
 
+    record_web_failure(None)
     if not tavily_service.tavily_available():
         return None
     counter_token = budget_context.ensure_run_counter()
@@ -690,6 +692,7 @@ async def run_web_fallback(message: str, pool: Any) -> Optional[Dict[str, Any]]:
         if counter_token is not None:
             budget_context.end_run_counter(counter_token)
     if not isinstance(res, dict) or not res.get("success") or not str(res.get("response") or "").strip():
+        record_web_failure(res)
         return None
     if is_current_facts_question(message):
         res = {**res, "response": _with_checked_line(res)}

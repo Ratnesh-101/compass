@@ -409,6 +409,8 @@ export default function ChatMessageList({
                               ? 'Confirm new planning preferences'
                               : pendingKind === 'add_to_watchlist'
                               ? 'Confirm add to watchlist'
+                              : pendingKind === 'commit_schedule'
+                              ? 'Confirm schedule: add these blocks to your calendar'
                               : String(pendingKind || '').startsWith('delete')
                               ? 'Confirm destructive action:'
                               : 'Confirm action:'}
@@ -430,7 +432,7 @@ export default function ChatMessageList({
                                   cursor: 'pointer',
                                   fontWeight: '600',
                                 }}
-                                onClick={() => onSendMessage && onSendMessage("Confirm")}
+                                onClick={() => onSendMessage && onSendMessage(pendingKind === 'commit_schedule' ? "commit this plan" : "Confirm")}
                               >
                                 Confirm
                               </button>

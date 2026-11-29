@@ -1204,8 +1204,9 @@ async def _generate_chat_events(
 
         if final_skill != "search_web" and is_current_facts_question(message) and full_text.strip():
             from backend.services.chat_offline_facts import offline_current_facts_text
+            from backend.services.tavily_messages import web_failure_reason
 
-            offline_text = offline_current_facts_text(full_text)
+            offline_text = offline_current_facts_text(full_text, reason=web_failure_reason.get())
             if offline_text != full_text:
                 full_text = offline_text
                 yield f"data: {json.dumps({'type': 'replace', 'value': full_text})}\n\n"
