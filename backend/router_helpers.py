@@ -315,6 +315,38 @@ def is_chat_delete_intent(message: str) -> Tuple[bool, bool, str]:
     return False, False, ""
 
 
+_HINGLISH_PART = {"subah": "am", "subha": "am", "savere": "am", "dopahar": "noon", "dophar": "noon",
+                  "shaam": "pm", "sham": "pm", "raat": "night", "rat": "night"}
+_HINGLISH_TIME_A = re.compile(r"\b(subah|subha|savere|dopahar|dophar|shaam|sham|raat)\s{1,3}(?:ko\s{1,3})?(\d{1,2})(?::([0-5]\d))?\s{0,3}baje\b", re.IGNORECASE)
+_HINGLISH_TIME_B = re.compile(r"\b(\d{1,2})(?::([0-5]\d))?\s{0,3}baje\s{1,3}(?:ke\s{1,3})?(subah|subha|savere|dopahar|dophar|shaam|sham|raat)\b", re.IGNORECASE)
+
+
+def _parse_hinglish_time(text: str) -> Tuple[Optional[str], Optional[str]]:
+    """'subah 8 baje' = 8 AM, 'shaam 6 baje' = 6 PM, 'raat 9 baje' = 9 PM. Needs the part-of-day word, so a bare 'baje' is never guessed."""
+    m = _HINGLISH_TIME_A.search(text)
+    if m:
+        part, hh_s, mm_s = m.group(1).lower(), m.group(2), m.group(3)
+    else:
+        m = _HINGLISH_TIME_B.search(text)
+        if not m:
+            return None, None
+        hh_s, mm_s, part = m.group(1), m.group(2), m.group(3).lower()
+    hh, mm = int(hh_s), int(mm_s or 0)
+    if not 1 <= hh <= 12:
+        return None, None
+    kind = _HINGLISH_PART[part]
+    if kind == "am":
+        hh = 0 if hh == 12 else hh
+    elif kind == "noon":
+        hh = 12 if hh == 12 else (hh + 12 if hh < 7 else hh)
+    elif kind == "pm":
+        hh = hh + 12 if hh < 12 else hh
+    else:  # raat: 6-11 is evening/night, 12 is midnight, 1-5 is the small hours
+        hh = 0 if hh == 12 else (hh + 12 if hh >= 6 else hh)
+    d_hh, d_ampm = hh % 12 or 12, "PM" if hh >= 12 else "AM"
+    return f"{hh:02d}:{mm:02d}", f"{d_hh}:{mm:02d} {d_ampm}"
+
+
 def _parse_time(text: str) -> Tuple[Optional[str], Optional[str]]:
     """Extract (24h_time_str, 12h_formatted_str) e.g. ('23:59', '11:59 PM')."""
     # 1. HH:MM (am/pm)?
@@ -348,7 +380,7 @@ def _parse_time(text: str) -> Tuple[Optional[str], Optional[str]]:
         time_12 = f"{m2.group(1)} {ampm.upper()}"
         return time_24, time_12
 
-    return None, None
+    return _parse_hinglish_time(text)
 
 
 def _parse_natural_date(text: str, today: Optional[date] = None) -> Tuple[Optional[date], Optional[str], Optional[str]]:
@@ -360,6 +392,12 @@ def _parse_natural_date(text: str, today: Optional[date] = None) -> Tuple[Option
     time_24, time_12 = _parse_time(msg)
 
     # Relative days
+    if re.search(r"\bparso\b", msg):
+        return today + timedelta(days=2), time_24, time_12
+    if re.search(r"\bkal\b", msg) and "yesterday" not in msg:  # Hinglish "kal" in a task means tomorrow
+        return today + timedelta(days=1), time_24, time_12
+    if re.search(r"\baaj\b", msg):
+        return today, time_24, time_12
     if "day after tomorrow" in msg:
         return today + timedelta(days=2), time_24, time_12
     if "tomorrow" in msg:

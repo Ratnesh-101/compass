@@ -602,7 +602,6 @@ async def repair_plan_blocks(blocks: List[Dict[str, Any]], pool: Any, owner_id: 
         return [dict(b) for b in fresh] if fresh else blocks
     except Exception:
         return blocks
-
 async def find_pending_agent_run(pool: Any, user_id: Optional[str], conversation_id: Optional[str]) -> Optional[Dict[str, Any]]:
     """Find the most recent agent run with pending actions to commit/approve."""
     if not pool:
@@ -638,14 +637,15 @@ async def handle_agent_schedule_synthesis(
 
     is_sched = any(k in goal.lower() for k in ["schedule", "plan", "tomorrow", "calendar", "weekday", "thursday", "friday", "monday", "routine"])
     extra_steps, pending_cf = [], []
-
+    unplaced_notes: List[str] = []
     if pool and (proposed_blocks or is_sched):
         is_planning_goal = any(k in goal.lower() for k in ["plan", "reschedule", "replan", "time-block", "schedule my"])
         if not proposed_blocks and is_planning_goal and target_date is None:
             try:
-                from backend.skills.handlers.calendar import handle_propose_schedule
+                from backend.skills.handlers.calendar import describe_unplaced, handle_propose_schedule
                 p_res = await handle_propose_schedule({"user_id": user_id, "timezone": request_timezone.get()}, pool)
                 proposed_blocks = p_res.get("data", {}).get("scheduled") or []
+                unplaced_notes = [describe_unplaced(u, zone) for u in p_res.get("data", {}).get("unassigned") or []]
             except Exception as ex:
                 logger.debug(f"Fallback propose failed: {ex}")
 
@@ -660,6 +660,7 @@ async def handle_agent_schedule_synthesis(
         clean_reply = patch_schedule_answer(
             reply, proposed_blocks, real_tasks, goal, committed=False, tz_name=user_tz, allowed_facts=allowed_facts
         )
+        clean_reply += ("\n\nNot placed:\n" + "\n".join(f"- {n}" for n in unplaced_notes)) if unplaced_notes else ""
 
         schedulable_blocks = proposed_blocks
         if target_date is not None:

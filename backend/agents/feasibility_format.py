@@ -94,6 +94,25 @@ def format_buckets_summary(keep: List[Any], defer: List[Any], drop: List[Any], m
     return f"{k}, {d}, {dr}."
 
 
+def capacity_explainer(days: float, hours_per_day: float, capacity: float) -> str:
+    """Say what 'N days x Mh/day' means, so the per-day figure is not a mystery number."""
+    return (
+        f"The {hours_per_day:g}h a day is your daily focus capacity (from your working hours), "
+        f"so {days:g} days give {capacity:g}h."
+    )
+
+
+def cut_suggestion(plan: Any, demand: float, usable_capacity: float) -> str:
+    """When the work does not fit, name what to cut (or how much, when no task names are known)."""
+    over = round(max(demand - usable_capacity, 0.0), 1)
+    names = [str((t.get("title") if isinstance(t, dict) else getattr(t, "title", "")) or "").strip() for t in list(plan.drop) + list(plan.defer)]
+    names = [n for n in names if n][:3]
+    if names:
+        listed = ", ".join(f'"{n}"' for n in names)
+        return f"To make it fit, cut or postpone the lowest-priority work first: {listed} (about {over:g}h over)."
+    return f"To make it fit, cut about {over:g}h of the lowest-priority work, or add days or hours per day."
+
+
 def format_empty_summary(days: int, hours_per_day: float, capacity_hours: float) -> str:
     """Plain sentence summary when there are zero open tasks."""
     return (
@@ -131,6 +150,9 @@ def format_feasibility_summary(
             f"({days} days × {hours_per_day:g}h/day; about {usable_capacity:g}h of that is "
             f"usable focus time after breaks, giving {util_pct}% utilisation)."
         )
+        summary += " " + capacity_explainer(days, hours_per_day, capacity)
+        if demand > usable_capacity:
+            summary += " " + cut_suggestion(plan, demand, usable_capacity)
         if not days_stated:
             summary += f" (I assumed the next {days} days at {hours_per_day:g} hours a day.)"
         return summary
@@ -152,6 +174,9 @@ def format_feasibility_summary(
     buckets_text = format_buckets_summary(plan.keep, plan.defer, plan.drop)
 
     parts = [f"{verdict_text}: {demand:g}h of work against {capacity_phrase}. {buckets_text}"]
+    parts.append(capacity_explainer(days, hours_per_day, capacity))
+    if verdict_text != "Yes, it fits":
+        parts.append(cut_suggestion(plan, demand, usable_capacity))
     if retried_all_domains:
         parts.append("I looked at all your open tasks.")
     if not days_stated:

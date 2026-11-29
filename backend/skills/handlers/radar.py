@@ -204,6 +204,7 @@ _NON_TECH_RE = re.compile(
 )
 _ENGINEERING_RE = re.compile(r"\b(?:engineer|engineering|developer|software|sde|swe|research|scientist)\b", re.IGNORECASE)
 MIN_RELEVANT = 3
+_CATEGORY_TO_INTEREST = {"ai_ml": "ai_ml", "backend": "backend", "data": "data", "research": "research", "cloud": "devops"}
 SCORED_RESULTS = 8
 
 
@@ -334,8 +335,15 @@ async def handle_query_internship_radar(args: Dict[str, Any], pool: Any = None) 
 
     profile = await get_user_opportunity_profile(user_id)
     keywords = extract_search_keywords(query) if query else []
-    parsed = parse_internship_query(query)
+    # Streaming passes the model's short tool query in `query` and the student's full message in
+    # `user_message`; parse both so profile hints (branch, year, interests) are not lost.
+    um = args.get("user_message")
+    full_text = " ".join(s for s in (query, um if isinstance(um, str) else "") if s)
+    parsed = parse_internship_query(full_text)
+    if not parsed["interests"] and category in _CATEGORY_TO_INTEREST:
+        parsed["interests"] = [_CATEGORY_TO_INTEREST[category]]
     if parsed["interests"]:
+        query = full_text
         raw = await recommended_for_user(user_id, profile, india_only=india_only)
         widened = False
         if not raw and india_only:
@@ -370,7 +378,8 @@ async def handle_query_internship_radar(args: Dict[str, Any], pool: Any = None) 
         raw_items = await recommended_for_user(user_id, profile, india_only=country_filter)
         if category:
             raw_items = [o for o in raw_items if o.category == category]
-
+        if parsed.get("branch") in ("cse", "it", "ece"):
+            raw_items = [o for o in raw_items if not _NON_TECH_RE.search(o.role_title or "")]
         if keywords:
             matching = [o for o in raw_items if _matches_any_keyword(o, keywords)]
             if matching:

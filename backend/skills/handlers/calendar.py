@@ -106,6 +106,20 @@ async def handle_get_calendar_availability(args: Dict[str, Any], pool: Any) -> D
     }
 
 
+def describe_unplaced(u: Dict[str, Any], zone: Any) -> str:
+    """One line naming an unplaced task, its length, its due time and why it did not fit."""
+    from backend.services.scheduler import normalize_task_deadline
+
+    mins = int(u.get("duration_minutes") or 0)
+    length = f"{mins // 60}h{mins % 60:02d}m" if mins % 60 else f"{mins // 60}h"
+    due = normalize_task_deadline(u.get("due_date"), zone=zone)
+    due_txt = f", due {due.astimezone(zone).strftime('%a %b %d %I:%M %p').replace(' 0', ' ')}" if due else ""
+    reason = str(u.get("reason") or "No free slot.")
+    if due:
+        reason = f"it needs {length} of free working time before its due time and the calendar has no slot that fits"
+    return f"'{u.get('title')}' ({length}{due_txt}) could not be placed: {reason}."
+
+
 @register_skill("propose_schedule")
 async def handle_propose_schedule(args: Dict[str, Any], pool: Any) -> Dict[str, Any]:
     """Run deterministic interval slot allocation for pending tasks."""
@@ -208,6 +222,16 @@ async def handle_propose_schedule(args: Dict[str, Any], pool: Any) -> Dict[str, 
         tz_name=tz_name,
     )
 
+    # A task saved without a length gets an estimate (text hints like "3 hours", else priority), not a flat hour.
+    from backend.services.cognitive_conflicts import estimate_task_effort_hours
+
+    sized: List[Dict[str, Any]] = []
+    for t in tasks:
+        if not t.get("duration_minutes"):
+            t = {**t, "duration_minutes": max(15, int(round(estimate_task_effort_hours(t) * 4)) * 15)}
+        sized.append(t)
+    tasks = sized
+
     allocation = allocate_task_slots(
         tasks,
         free_windows,
@@ -216,6 +240,7 @@ async def handle_propose_schedule(args: Dict[str, Any], pool: Any) -> Dict[str, 
         not_before=start_dt,
         tz_name=tz_name,
         now=now,
+        spread_days=True,
     )
 
     scheduled_list = allocation["scheduled"]
@@ -242,7 +267,7 @@ async def handle_propose_schedule(args: Dict[str, Any], pool: Any) -> Dict[str, 
     if deduped_unassigned:
         lines.append(f"\n⚠️ Unplaced tasks ({len(deduped_unassigned)}):")
         for u in deduped_unassigned:
-            lines.append(f"  • Task #{u['task_id']} '{u['title']}': {u['reason']}")
+            lines.append(f"  - {describe_unplaced(u, zone)}")
 
     return {
         "response": "\n".join(lines),

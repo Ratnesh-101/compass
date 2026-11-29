@@ -393,6 +393,8 @@ export default function ChatMessageList({
                           <div style={{ fontSize: '12px', fontWeight: '500', color: 'var(--text-primary)' }}>
                             {pendingKind === 'delete_task_disambiguation'
                               ? 'Choose a task to delete:'
+                              : pendingKind === 'add_to_watchlist_disambiguation'
+                              ? 'Choose a listing to add (reply with its number):'
                               : pendingKind === 'delete_task'
                               ? 'Confirm delete task'
                               : pendingKind === 'delete_chat'
@@ -405,14 +407,14 @@ export default function ChatMessageList({
                               ? (pendingAction?.title || pendingAction?.priority ? 'Confirm change' : 'Confirm new due date or time')
                               : pendingKind === 'update_preferences'
                               ? 'Confirm new planning preferences'
-                              : (pendingKind === 'add_to_watchlist' || pendingKind === 'add_to_watchlist_disambiguation')
+                              : pendingKind === 'add_to_watchlist'
                               ? 'Confirm add to watchlist'
                               : String(pendingKind || '').startsWith('delete')
                               ? 'Confirm destructive action:'
                               : 'Confirm action:'}
                           </div>
                           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                            {pendingKind !== 'delete_task_disambiguation' && (
+                            {pendingKind !== 'delete_task_disambiguation' && pendingKind !== 'add_to_watchlist_disambiguation' && (
                               <button
                                 type="button"
                                 id="btn-pending-confirm"

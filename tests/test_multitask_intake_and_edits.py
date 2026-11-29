@@ -124,7 +124,7 @@ def test_five_tasks_reach_the_card():
 def test_unparsable_fragment_is_reported_not_dropped():
     out, items = _preview("Add gym tomorrow 7am and ???")
     assert [i["title"] for i in items] == ["gym"]
-    assert 'I couldn\'t turn this into a task: "???"' in out["response"]
+    assert 'Could not parse: "???"' in out["response"]
 
 
 # ---- edits ------------------------------------------------------------------------------------------------
