@@ -128,7 +128,7 @@ export default function ResumeImportModal({
               fontWeight: '700',
               cursor: uploadingFile ? 'wait' : 'pointer',
               marginBottom: '8px',
-              boxShadow: '0 4px 14px rgba(37, 99, 235, 0.35)',
+              boxShadow: '0 4px 14px rgba(245, 166, 35, 0.35)',
               display: 'inline-flex',
               alignItems: 'center',
               gap: '8px',
@@ -209,7 +209,7 @@ export default function ResumeImportModal({
               fontSize: '13px',
               fontWeight: '700',
               cursor: (!importText.trim() || importing) ? 'not-allowed' : 'pointer',
-              boxShadow: (!importText.trim() || importing) ? 'none' : '0 4px 14px rgba(37, 99, 235, 0.3)',
+              boxShadow: (!importText.trim() || importing) ? 'none' : '0 4px 14px rgba(245, 166, 35, 0.3)',
             }}
           >
             {importing ? 'Extracting...' : 'Extract & Populate Review'}

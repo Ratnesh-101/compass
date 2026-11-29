@@ -135,6 +135,7 @@ export default function RadarOpportunityCard({
         <button
           type="button"
           onClick={() => onToggleSave(id, is_saved)}
+          className="career-touch-star"
           title={is_saved ? 'Remove from Watchlist' : 'Add to Watchlist'}
           aria-label={is_saved ? 'Remove from Watchlist' : 'Add to Watchlist'}
           style={{

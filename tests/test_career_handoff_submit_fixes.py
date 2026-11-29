@@ -249,6 +249,17 @@ async def test_verified_add_of_existing_skill_records_new_evidence(client: Async
 async def test_oversized_inputs_are_rejected(client: AsyncClient):
     headers = await _guest_headers(client)
     opp_id = await _new_opportunity()
+    # Prepare needs a complete profile (name, email, education, skills) before it creates anything.
+    assert (await client.put(
+        "/api/career/resumes/master",
+        headers=headers,
+        json={
+            "full_name": "Fixes Tester",
+            "email": "fixes@example.com",
+            "skills": ["Python"],
+            "education": [{"institution": "Test University", "degree": "B.Tech", "end_year": 2027}],
+        },
+    )).status_code == 200
     app_id = (await client.post(f"/api/career/applications/{opp_id}", headers=headers)).json()["id"]
 
     skill = await client.post("/api/career/skills/add", headers=headers, json={"skill": "x" * 500})

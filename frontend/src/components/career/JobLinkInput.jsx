@@ -50,6 +50,7 @@ export default function JobLinkInput({ onPrepared }) {
       </label>
       <input
         id="job-link-input"
+        className="career-touch-btn"
         type="text"
         inputMode="url"
         autoComplete="off"
@@ -69,6 +70,7 @@ export default function JobLinkInput({ onPrepared }) {
       />
       <button
         type="submit"
+        className="career-touch-btn"
         disabled={busy || !looksLikeJobLink(value)}
         style={{
           display: 'inline-flex',

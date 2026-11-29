@@ -239,7 +239,7 @@ export default function ExternalProfileImportModal({
                 padding: '20px 16px',
                 textAlign: 'center',
                 background: dragOver ? 'var(--bg-card-soft, #eff6ff)' : 'var(--bg-card, #ffffff)',
-                boxShadow: isFocusedDropzone ? '0 0 0 3px rgba(37, 99, 235, 0.25)' : 'none',
+                boxShadow: isFocusedDropzone ? '0 0 0 3px rgba(245, 166, 35, 0.25)' : 'none',
                 cursor: fileUploading ? 'wait' : 'pointer',
                 transition: 'all 0.15s ease',
                 outline: 'none',

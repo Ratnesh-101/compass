@@ -451,6 +451,7 @@ export default function ResumeStudio({ onSaved = () => {} } = {}) {
           <button
             type="button"
             onClick={() => setShowImportModal(true)}
+            className="career-touch-btn"
             style={{
               background: 'var(--primary, #2563eb)',
               border: 'none',
@@ -463,7 +464,7 @@ export default function ResumeStudio({ onSaved = () => {} } = {}) {
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              boxShadow: '0 4px 12px rgba(37, 99, 235, 0.3)',
+              boxShadow: '0 4px 12px rgba(245, 166, 35, 0.3)',
               transition: 'transform 0.15s ease, background 0.15s ease',
             }}
           >
@@ -472,6 +473,7 @@ export default function ResumeStudio({ onSaved = () => {} } = {}) {
           <button
             type="button"
             onClick={() => setShowGitHubModal(true)}
+            className="career-touch-btn"
             style={{
               background: 'var(--bg-card)',
               border: '1px solid var(--border)',
@@ -492,6 +494,7 @@ export default function ResumeStudio({ onSaved = () => {} } = {}) {
           <button
             type="button"
             onClick={() => setShowExternalProfileModal(true)}
+            className="career-touch-btn"
             style={{
               background: 'var(--bg-card)',
               border: '1px solid var(--border)',
@@ -592,7 +595,7 @@ export default function ResumeStudio({ onSaved = () => {} } = {}) {
                       cursor: 'pointer',
                       textAlign: 'left',
                       transition: 'all 0.15s ease',
-                      boxShadow: isSelected ? '0 2px 8px rgba(37, 99, 235, 0.15)' : 'none',
+                      boxShadow: isSelected ? '0 2px 8px rgba(245, 166, 35, 0.15)' : 'none',
                     }}
                   >
                     <div>
@@ -644,7 +647,7 @@ export default function ResumeStudio({ onSaved = () => {} } = {}) {
             </div>
 
             {/* Template Selector & Export Dropdowns */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div className="career-export-row" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <select
                 aria-label="Resume template"
                 value={resumeTemplate}
@@ -663,6 +666,7 @@ export default function ResumeStudio({ onSaved = () => {} } = {}) {
                     id="btn-print-pdf"
                     disabled={Boolean(exportingType)}
                     onClick={handleExportPrint}
+                    className="career-touch-btn career-nowrap-btn"
                     style={{
                       background: 'var(--primary, #2563eb)',
                       color: 'var(--accent-text, #1b1a17)',
@@ -673,7 +677,7 @@ export default function ResumeStudio({ onSaved = () => {} } = {}) {
                       border: 'none',
                       cursor: exportingType ? 'not-allowed' : 'pointer',
                       opacity: exportingType ? 0.7 : 1,
-                      boxShadow: '0 2px 8px rgba(37, 99, 235, 0.25)',
+                      boxShadow: '0 2px 8px rgba(245, 166, 35, 0.25)',
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '6px',
@@ -909,6 +913,7 @@ export default function ResumeStudio({ onSaved = () => {} } = {}) {
                 <button
                   type="button"
                   onClick={handleRunValidation}
+                  className="career-touch-btn"
                   disabled={checkingClaims}
                   aria-busy={checkingClaims}
                   title="Searches the web (Tavily) for the schools, employers, certifications and links on this resume"
@@ -920,11 +925,12 @@ export default function ResumeStudio({ onSaved = () => {} } = {}) {
                 </button>
                 <button
                   type="submit"
+                  className="career-touch-btn"
                   disabled={saving || !selectedResume}
                   style={{
                     background: 'var(--primary, #2563eb)', color: 'var(--accent-text, #1b1a17)', border: 'none',
                     padding: '10px 24px', borderRadius: '8px', fontSize: '14px', fontWeight: '700',
-                    cursor: saving ? 'not-allowed' : 'pointer', boxShadow: '0 4px 14px rgba(37, 99, 235, 0.35)',
+                    cursor: saving ? 'not-allowed' : 'pointer', boxShadow: '0 4px 14px rgba(245, 166, 35, 0.35)',
                     transition: 'all 0.15s ease',
                   }}
                 >
@@ -952,7 +958,7 @@ export default function ResumeStudio({ onSaved = () => {} } = {}) {
                       fontSize: '12.5px',
                       fontWeight: '700',
                       cursor: draftingLetter ? 'not-allowed' : 'pointer',
-                      boxShadow: '0 4px 12px rgba(37, 99, 235, 0.3)',
+                      boxShadow: '0 4px 12px rgba(245, 166, 35, 0.3)',
                     }}
                   >
                     {draftingLetter ? 'Drafting...' : '✨ Generate Truthful Cover Letter'}

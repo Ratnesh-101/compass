@@ -17,6 +17,12 @@ from backend.models_career import (
     ResumeContent,
 )
 from backend.models_radar import OpportunityOut
+from backend.services.career_job_filters import (
+    clean_skill_item,
+    display_percent,
+    ends_skill_section,
+    is_boilerplate_line,
+)
 
 logger = logging.getLogger("compass.services.career_job_match")
 
@@ -184,6 +190,11 @@ def extract_job_sections(job_text: str) -> Dict[str, List[str]]:
         if header:
             current_section = header
             continue
+        if ends_skill_section(line):
+            current_section = "overview"
+            continue
+        if is_boilerplate_line(line):
+            continue
         head, colon, tail = line.partition(":")
         if colon and tail.strip():
             inline_header = _section_for_header(head + ":")
@@ -207,7 +218,7 @@ def extract_job_sections(job_text: str) -> Dict[str, List[str]]:
                 responsibilities.append(clean_item)
         elif current_section == "skills":
             for tok in re.split(r"[,•|\n]+", clean_item):
-                s = tok.strip(" -:*•")
+                s = clean_skill_item(tok.strip(" -:*•")) or ""
                 if s and 1 < len(s) < 35 and s not in skills:
                     skills.append(s)
 
@@ -286,7 +297,7 @@ def _skills_from_chunk(chunk: str) -> List[str]:
         parts_to_skip = []
         if "/" in item and item.strip().lower() not in _NO_SPLIT_SLASH:
             parts_to_skip = [p.strip() for p in item.split("/") if p.strip()]
-        item = item.strip(" .-*•·")
+        item = clean_skill_item(item.strip(" .-*•·")) or ""
         key = _skill_key(item)
         if not key or key[0].isdigit() or "year" in key:
             continue
@@ -304,6 +315,11 @@ def parse_job_skill_lists(text: str) -> Tuple[List[str], List[str]]:
     for raw in (text or "").splitlines():
         line = raw.strip()
         if not line:
+            continue
+        if ends_skill_section(line):
+            section = "other"  # EEO/legal text or an eligibility heading: nothing after it is a skill
+            continue
+        if is_boilerplate_line(line):
             continue
         pos = 0
         for start, end, new_section in _find_headers(line):
@@ -554,7 +570,7 @@ def analyze_job_and_match(
     else:
         shown = matched_skills + partial_skills
         counted = " Partial and nice-to-have matches also count toward the score." if (partial_skills or nice_matched) else ""
-        parts = [f"Skill overlap estimate: {skill_overlap}% ({len(matched_skills)} of {total_req} required skills shown).{counted}"]
+        parts = [f"Skill overlap estimate: {display_percent(skill_overlap)}% ({len(matched_skills)} of {total_req} required skills shown).{counted}"]
         if listed_only:
             parts.append(f"You list {_join(listed_only)} (from your profile).")
         if shown_notes:
