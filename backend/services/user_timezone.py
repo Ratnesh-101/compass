@@ -36,3 +36,12 @@ def resolve_timezone_name(raw: Any) -> str:
 def resolve_zone(raw: Any) -> ZoneInfo:
     """Return the ZoneInfo for a user-supplied name, falling back to UTC."""
     return ZoneInfo(resolve_timezone_name(raw))
+
+
+# Legacy IANA aliases that machines still report; shown to users under the canonical name.
+_DISPLAY_ALIASES = {"Asia/Calcutta": "Asia/Kolkata"}
+
+
+def display_zone_name(raw: Any) -> Any:
+    """Canonical zone name for display only (Asia/Calcutta -> Asia/Kolkata). Other values pass through."""
+    return _DISPLAY_ALIASES.get(raw.strip(), raw) if isinstance(raw, str) else raw

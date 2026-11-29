@@ -182,7 +182,7 @@ def test_resolve_due_converts_local_time_to_utc():
     now = datetime(2026, 10, 29, 6, 0, tzinfo=timezone.utc)
     today_9pm = resolve_due("Today, 9:00 PM", "Asia/Calcutta", now)
     assert today_9pm.due_at == datetime(2026, 10, 29, 15, 30, tzinfo=timezone.utc)
-    assert today_9pm.label == "Thu Oct 29, 9:00 PM (Asia/Calcutta)"
+    assert today_9pm.label == "Thu Oct 29, 9:00 PM (Asia/Kolkata)"
     assert resolve_due("Today, 9:00 PM", "UTC", now).due_at == datetime(2026, 10, 29, 21, 0, tzinfo=timezone.utc)
     assert resolve_due("Tomorrow, 11:59 PM", "Asia/Calcutta", now).due_at == datetime(2026, 10, 30, 18, 29, tzinfo=timezone.utc)
     assert resolve_due("In 4 days", "UTC", now).due_date.isoformat() == "2026-11-02"

@@ -105,7 +105,7 @@ async def test_a_normal_command_previews_then_creates_the_task_on_confirm(clean_
     res = await _send("add task buy milk tomorrow 5pm", tz=IST)
     assert res["skill_used"] == "add_tasks_preview" and res["success"] is True
     assert "I found 1 task" in res["response"] and "Nothing has been added yet" in res["response"]
-    assert "Buy milk" in res["response"] and "5:00 PM" in res["response"] and IST in res["response"]
+    assert "Buy milk" in res["response"] and "5:00 PM" in res["response"] and "Asia/Kolkata" in res["response"]
     assert await _tasks(clean_state) == [] and await _pending(clean_state) == 1
 
     done = await _send("Confirm", tz=IST)
@@ -183,7 +183,7 @@ async def test_invalid_request_timezone_uses_the_stored_profile_timezone(clean_s
 async def test_preview_shows_times_in_the_users_zone_and_no_due_date_items(clean_state):
     res = await _preview(message="Title | Due\nBuy milk | Tomorrow, 5pm\nCall mom |\nRead paper | whenever")
     text = res["response"]
-    assert f"({IST})" in text and "no due date" in text and 'could not read "whenever"' in text
+    assert "(Asia/Kolkata)" in text and "Calcutta" not in text and "no due date" in text and 'could not read "whenever"' in text
     await _send("Confirm", tz=IST)
     by_title = {t["title"]: t for t in await _tasks(clean_state)}
     assert by_title["Call mom"]["due_date"] is None and by_title["Read paper"]["due_date"] is None

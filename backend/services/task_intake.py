@@ -16,6 +16,7 @@ from typing import Any, Dict, Optional
 
 from backend.memory import conversations, structured
 from backend.memory.chat_pending import resolve_chat_pending_action
+from backend.services.user_timezone import display_zone_name
 from backend.services.task_intake_parse import (
     MAX_ITEMS,
     IntakeItem,
@@ -114,7 +115,7 @@ def _preview_text(items: list[dict], parsed: ParsedIntake, tz_name: str) -> str:
         notes.append("Skipped (no usable task name): " + "; ".join(f'"{s}"' for s in parsed.skipped))
     notes.extend(f'Could not parse: "{u}" (not added, and I did not guess a task or a time for it)' for u in parsed.unparsed)
     confirm_hint = 'Reply "Confirm" to add it' if n == 1 else f'Reply "Confirm" to add all {n}'
-    notes.append(f'Times are in {tz_name}. {confirm_hint}, or "Cancel".')
+    notes.append(f'Times are in {display_zone_name(tz_name)}. {confirm_hint}, or "Cancel".')
     return "\n".join(lines + [""] + notes)
 
 

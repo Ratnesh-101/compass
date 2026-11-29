@@ -34,7 +34,7 @@ from backend.agents.schedule_deterministic import (
     extract_schedule_target_date, fetch_real_tasks_for_schedule, find_pending_agent_run,
     handle_agent_schedule_synthesis, patch_schedule_answer, scrub_internal_agent_text,
 )
-from backend.agents.schedule_plan_fixes import normalize_commit_args
+from backend.agents.schedule_plan_fixes import confirm_metadata, reconcile_commit
 from backend.config import get_settings
 from backend.services.token_budget import reasoning_token_budget
 from backend.services.usage import compute_step_cost, record_usage
@@ -367,7 +367,7 @@ async def run_agent(
                 except Exception:
                     tool_args = {}
                 if func_name == "commit_schedule":
-                    tool_args = await normalize_commit_args(pool, user_id, tool_args)
+                    tool_args, proposed_unplaced = await reconcile_commit(pool, user_id, tool_args, proposed_blocks, proposed_unplaced)
                 if choice.message.content:
                     think_step = AgentStep(
                         type="think",
@@ -413,7 +413,7 @@ async def run_agent(
                             run_id=run_id,
                             model_tier="Human Authorization Gate",
                             step_cost_usd=0.0,
-                            metadata={"summary": task_summary} if task_summary else None,
+                            metadata=confirm_metadata(task_summary, func_name, proposed_unplaced),
                         )
                         yield confirm_step
                         accumulated_steps.append(confirm_step)

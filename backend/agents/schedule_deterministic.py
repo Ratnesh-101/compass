@@ -661,7 +661,8 @@ async def handle_agent_schedule_synthesis(
         allowed_facts = [f"{w_start}-{w_end}", f"{buf_min}-minute", f"{buf_min} minute", f"{buf_min} minutes", f"{buf_min} min"]
 
         clean_reply = patch_schedule_answer(
-            reply, proposed_blocks, real_tasks, goal, committed=False, tz_name=user_tz, allowed_facts=allowed_facts
+            "" if (proposed_blocks or unplaced_items) else reply,  # plan prose comes only from the scheduler result
+            proposed_blocks, real_tasks, goal, committed=False, tz_name=user_tz, allowed_facts=allowed_facts
         )
         clean_reply = append_unplaced(retitle_week_plan(clean_reply, goal), unplaced_items, zone, w_start)
 

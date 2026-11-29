@@ -9,6 +9,8 @@ post-tool responses, and Ultra roadmap synthesis).
 from typing import Dict, List, Optional
 import random
 
+from backend.services.user_timezone import display_zone_name
+
 # ============================================================================
 # Signature Phrase Pools
 # ============================================================================
@@ -255,7 +257,7 @@ def format_tool_response(action: str, details: Dict[str, str]) -> str:
 
         domain = details.get("domain")
         time_part = f" at {time_str}" if time_str and time_str not in str(due) else ""
-        tz_part = f" ({tz})" if due or time_str else ""
+        tz_part = f" ({display_zone_name(tz)})" if due or time_str else ""
         dom_part = f" ({domain})" if domain and domain not in ("general", "") else ""
         note_part = f" {roll_forward_note}" if roll_forward_note else ""
 

@@ -297,20 +297,18 @@ def test_plan_footer_does_not_offer_unowned_hackathon_domain():
 
 def test_offline_latest_version_has_no_stale_version_numbers():
     from backend.services.chat_offline_facts import offline_current_facts_text
-    from backend.services.chat_stream_extras import CURRENT_FACTS_OFFLINE_PREFIX
 
     out = offline_current_facts_text("The latest version of Python is 3.12.1, released in December. It is widely used.")
-    assert out.startswith(CURRENT_FACTS_OFFLINE_PREFIX)
+    assert out.startswith("I can't check online right now")
     assert "3.12" not in out
     assert "can't confirm the current version" in out
-    assert "widely used" in out
+    assert "widely used" not in out
 
 
-def test_offline_text_without_versions_just_gets_prefix():
-    from backend.services.chat_offline_facts import offline_current_facts_text
-    from backend.services.chat_stream_extras import CURRENT_FACTS_OFFLINE_PREFIX
+def test_offline_text_without_versions_drops_model_prose():
+    from backend.services.chat_offline_facts import OFFLINE_HEAD, OFFLINE_WHERE_TO_LOOK, offline_current_facts_text
 
-    assert offline_current_facts_text("It is popular.") == f"{CURRENT_FACTS_OFFLINE_PREFIX} It is popular."
+    assert offline_current_facts_text("It is popular.") == f"{OFFLINE_HEAD} {OFFLINE_WHERE_TO_LOOK}"
 
 
 # ---------------------------------------------------------------- 6. feasibility wording
