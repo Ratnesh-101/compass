@@ -74,9 +74,9 @@ async def test_mint_rate_limit_blocks_spam():
 
     scope = {"type": "http", "client": ("198.51.100.88", 1234), "headers": []}
     req = Request(scope)
-    # Capacity is 10. Spamming up to 25 requests must hit 429 even with network round-trip latency
+    # Capacity is 30 per hour. Spamming up to 45 requests must hit 429 even with network round-trip latency
     hit_429 = False
-    for _ in range(25):
+    for _ in range(45):
         try:
             await enforce_mint_rate_limit(req)
         except HTTPException as exc:

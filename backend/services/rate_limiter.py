@@ -239,7 +239,7 @@ async def enforce_mint_rate_limit(request: Request) -> None:
     if configured_limit is not None:
         hourly_limit = int(configured_limit)
     else:
-        hourly_limit = 5
+        hourly_limit = 30
     capacity = float(hourly_limit)
     refill_rate = capacity / 3600.0
 
