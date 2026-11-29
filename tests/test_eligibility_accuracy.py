@@ -254,7 +254,9 @@ async def test_recommended_matches_eligible_stat_and_excludes_noise():
         stats = await c.get("/api/opportunities/analytics")
         n_eligible = len(strict.json())
         assert n_eligible <= 50
-        assert stats.json()["strong_matches_count"] == n_eligible
+        # The counter counts Eligible and Possible match cards (one per listing), never the unconfirmed ones.
+        counted = {o["id"] for o in rec.json() if o["eligibility_classification"] in ("ELIGIBLE", "POTENTIAL_MATCH")}
+        assert stats.json()["strong_matches_count"] >= len(counted) >= n_eligible  # union with Open Now
 
 
 @pytest.mark.timeout(120)

@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from backend.models_career import ResumeContent
 from backend.models_radar import OpportunityOut
+from backend.services.radar_profile_parse import format_degree
 
 logger = logging.getLogger("compass.services.career_cover_letter")
 
@@ -185,7 +186,7 @@ def build_profile_facts(master: ResumeContent, opp: OpportunityOut, skills: List
     lines: List[str] = [f"Name: {master.full_name}".strip()]
     if master.education:
         e = master.education[0]
-        edu = " ".join(x for x in (e.degree, f"in {e.field_of_study}" if e.field_of_study else "", f"at {e.institution}" if e.institution else "") if x)
+        edu = " ".join(x for x in (format_degree(e.degree, e.field_of_study), f"at {e.institution}" if e.institution else "") if x)
         years = f" (graduating {e.end_year})" if e.end_year else ""
         lines.append(f"Education: {edu}{years}")
     if skills:
@@ -208,7 +209,7 @@ def build_safe_cover_letter(master: ResumeContent, opp: OpportunityOut, skills: 
     sentences: List[str] = [f"I am writing to apply for the {role} position at {company}."]
     if master.education and master.education[0].institution:
         e = master.education[0]
-        study = " ".join(x for x in (e.degree, f"in {e.field_of_study}" if e.field_of_study else "") if x).strip()
+        study = format_degree(e.degree, e.field_of_study).strip()
         edu = f"I am studying {study} at {e.institution}" if study else f"I am a student at {e.institution}"
         edu += f" and expect to graduate in {e.end_year}." if e.end_year else "."
         sentences.append(edu)

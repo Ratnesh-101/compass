@@ -175,7 +175,13 @@ def format_degree(degree: Optional[str], specialization: Optional[str] = None) -
     spec = (specialization or "").strip()
     if not deg:
         return spec
-    if not spec or spec.lower() in deg.lower():
+    if not spec:
+        return deg
+
+    def norm(s: str) -> str:
+        return " " + " ".join(re.sub(r"[^a-z0-9]+", " ", s.lower().replace("&", " and ")).split()) + " "
+
+    if norm(spec) in norm(deg):
         return deg
     return f"{deg} in {spec}"
 

@@ -355,13 +355,75 @@ def is_non_technical_role(role_title: str) -> bool:
     return bool(NON_TECH_ROLE_RE.search(title)) or _is_non_engineering_role(title)
 
 
-def count_eligible_matches(*lists: Iterable[OpportunityOut]) -> int:
-    """Distinct listings (by id) across the lists whose classification is ELIGIBLE for the profile."""
+_TECH_ROLE_RE = re.compile(
+    r"\b(?:engineer|engineering|developer|software|sde|swe|devops|backend|frontend|full[- ]?stack|web|cloud|"
+    r"security|data|machine learning|ml|ai|python|react|java|programmer|scientist|research|qa|sre|mobile|android|ios)\b",
+    re.IGNORECASE,
+)
+
+
+def is_technical_role(role_title: str) -> bool:
+    """A title that names engineering, software or data work (and is not an HR/sales/finance style title)."""
+    title = role_title or ""
+    return bool(_TECH_ROLE_RE.search(title)) and not is_non_technical_role(title)
+
+
+def role_fit_weight(o: OpportunityOut, profile) -> int:
+    """1 when a technical candidate would see this non-technical role (HR, payroll...) after the rest, else 0.
+
+    A role the candidate lists in preferred_roles is never demoted. Every radar list uses it so the order agrees.
+    """
+    if not (profile and is_technical_profile(profile) and is_non_technical_role(o.role_title or "")):
+        return 0
+    pref = [r.lower() for r in (getattr(profile, "preferred_roles", None) or []) if isinstance(r, str) and r.strip()]
+    title, category = (o.role_title or "").lower(), (o.category or "").lower()
+    return 0 if any(p in title or p in category for p in pref) else 1
+
+
+def apply_role_relevance(
+    cls: EligibilityClassification, explanation: str, role_title: str, profile
+) -> Tuple[EligibilityClassification, str]:
+    """Keep eligibility labels consistent with role relevance for a technical candidate.
+
+    * A non-technical role (HR, talent acquisition...) never shows ELIGIBLE or POTENTIAL_MATCH: it is capped at
+      INSUFFICIENT_INFORMATION ("Eligibility unconfirmed"), so it cannot out-label a technical role.
+    * A technical role whose requirements are simply not stated is a POTENTIAL_MATCH.
+    * INELIGIBLE, and every label for a non-technical profile, is unchanged.
+    """
+    if not is_technical_profile(profile):
+        return cls, explanation
+    if is_non_technical_role(role_title):
+        if cls in (EligibilityClassification.ELIGIBLE, EligibilityClassification.POTENTIAL_MATCH):
+            return (
+                EligibilityClassification.INSUFFICIENT_INFORMATION,
+                "This role is outside your technical focus, so it is not counted as a match.",
+            )
+        return cls, explanation
+    if cls == EligibilityClassification.INSUFFICIENT_INFORMATION and is_technical_role(role_title):
+        return (
+            EligibilityClassification.POTENTIAL_MATCH,
+            "Possible match: the employer has not published requirements for this technical role. "
+            "Check the listing for degree, year and other conditions before applying.",
+        )
+    return cls, explanation
+
+
+def count_eligible_matches(*lists: Iterable[OpportunityOut], profile=None) -> int:
+    """Distinct listings (by id) across the lists that are an eligible or possible match for the profile.
+
+    ELIGIBLE and POTENTIAL_MATCH ("Possible match") count. INSUFFICIENT_INFORMATION ("Eligibility unconfirmed")
+    and INELIGIBLE do not. For a technical profile a non-technical role (HR, payroll...) never counts, so the
+    number equals the cards labelled Eligible or Possible match for a relevant role.
+    """
+    counted = (EligibilityClassification.ELIGIBLE, EligibilityClassification.POTENTIAL_MATCH)
     seen: Dict[int, bool] = {}
     for items in lists:
         for o in items:
-            if o.eligibility_classification == EligibilityClassification.ELIGIBLE:
-                seen[o.id] = True
+            if o.eligibility_classification not in counted:
+                continue
+            if profile is not None and is_technical_profile(profile) and is_non_technical_role(o.role_title or ""):
+                continue
+            seen[o.id] = True
     return len(seen)
 
 
@@ -403,9 +465,7 @@ def recommendation_rank_key(o: OpportunityOut, profile, profile_country: str) ->
     # A technical candidate (saved skills or a computing degree) sees HR, payroll, talent acquisition and other
     # non-engineering roles after the rest, unless their own role preference names it. This outranks eligibility
     # so an ELIGIBLE payroll trainee never sits above a technical role.
-    fit_weight = 0
-    if role_bonus == 0 and is_technical_profile(profile) and is_non_technical_role(o.role_title or ""):
-        fit_weight = 1
+    fit_weight = role_fit_weight(o, profile)
 
     deadline_weight = o.confirmed_close_date.toordinal() if o.confirmed_close_date else 9999999
     return (country_rank(o, profile_country), fit_weight, status_weight, eligibility_weight, role_bonus, skill_bonus, deadline_weight)

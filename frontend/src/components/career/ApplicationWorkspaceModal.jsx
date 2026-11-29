@@ -2320,6 +2320,7 @@ export default function ApplicationWorkspaceModal({
                             type="button"
                             disabled={exportingPrint}
                             onClick={handleExportPrint}
+                            className="career-touch-btn career-nowrap-btn"
                             style={{
                               padding: '7px 14px',
                               borderRadius: '8px',
