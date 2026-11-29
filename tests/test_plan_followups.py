@@ -34,6 +34,12 @@ YOGA_UNPLACED = {"task_id": 2, "title": "yoga", "priority": "medium", "duration_
 INVENTED = "Yoga fits nicely at dawn and this plan is perfect. Enjoy!"
 
 
+@pytest.fixture(autouse=True)
+def _agent_path_only(monkeypatch):
+    """These tests cover the agent path; the deterministic plan route has its own tests."""
+    monkeypatch.setattr("backend.services.chat_plan_week.is_plan_week_intent", lambda _m: False)
+
+
 def test_filter_drops_outside_hours_after_due_and_unscheduled_tasks():
     kept, dropped = filter_commit_blocks([REPORT, YOGA_EARLY, LAB_LATE], REAL, PREFS, "Asia/Kolkata", [REPORT], [YOGA_UNPLACED])
     assert [b["task_id"] for b in kept] == [1]

@@ -30,6 +30,12 @@ YOGA_UNPLACED = {"task_id": 2, "title": "yoga", "priority": "medium", "duration_
                  "due_date": "2030-01-07 01:30:00+00:00", "reason": "Cannot be scheduled before deadline with current calendar load."}
 
 
+@pytest.fixture(autouse=True)
+def _agent_path_only(monkeypatch):
+    """These tests cover the agent path; the deterministic plan route has its own tests."""
+    monkeypatch.setattr("backend.services.chat_plan_week.is_plan_week_intent", lambda _m: False)
+
+
 def test_enforce_stored_durations_uses_stored_length_and_keeps_start():
     out = enforce_stored_durations([LLM_BLOCK], REAL)
     assert out[0]["scheduled_start"] == LLM_BLOCK["scheduled_start"]

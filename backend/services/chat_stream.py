@@ -719,6 +719,13 @@ async def _generate_chat_events(
             yield f"data: {json.dumps({'type': 'done', 'conversation_id': fup_result.get('conversation_id', conv_id), 'skill_used': 'edit_last_task', 'verifiable': False, 'data': fup_result.get('data')}, default=str)}\n\n"
             return
 
+        from backend.services.chat_plan_week import plan_week_events
+        plan_events = await plan_week_events(message, conv_id, user_id, guest_id, pool, user_tz_name, req_include_demo, _persist_bg)
+        if plan_events is not None:
+            for plan_evt in plan_events:
+                yield plan_evt
+            return
+
         if (not is_mocked and is_placeholder_key) or is_schedule_or_agent_intent(message) or is_tavily_verification_intent(message) or is_safety_intent:
             result: dict[str, Any] = {}
             early_committed = False
