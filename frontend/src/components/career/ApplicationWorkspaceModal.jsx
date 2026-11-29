@@ -48,7 +48,7 @@ import { needsReplaceConfirm } from '../../utils/careerLoadHonesty'
 import ValidationReportCard from './ValidationReportCard'
 import TailorChangesCard from './TailorChangesCard'
 import AtsCheckPanel from './AtsCheckPanel'
-import { STAGES, stageOfStatus, stageLabel, stageDetail, planStageMove, blockedMessage } from '../../utils/applicationStages'
+import { STAGES, stageOfStatus, stageLabel, stageDetail, planStageMove, blockedMessage, blockedWorkspaceSection } from '../../utils/applicationStages'
 import { readWhatChanged } from '../../utils/careerFlowText'
 import { getSafeHttpUrl } from '../../utils/safeUrl.js'
 import {
@@ -214,8 +214,10 @@ export default function ApplicationWorkspaceModal({
 }) {
   const handleFixInProfile = () => {
     if (onClose) onClose()
-    const nav = onNavigateToResumeStudio || onOpenProfile
-    if (nav) nav()
+    // Open My resume at the section the block names (education, projects, ...), like the Application Center link.
+    const section = blockedWorkspaceSection(application, appStatus, resume, error)
+    if (onNavigateToResumeStudio) onNavigateToResumeStudio(section || undefined)
+    else if (onOpenProfile) onOpenProfile()
   }
 
   const [activeTab, setActiveTab] = useState('overview') // 'overview' | 'resume' | 'cover_letter' | 'checklist' | 'handoff'
@@ -514,7 +516,8 @@ export default function ApplicationWorkspaceModal({
       setIsInitialLoaded(true)
       loadJobAnalysisData()
     } catch (err) {
-      console.error('Error loading application workspace:', err)
+      // A 422 is the expected "profile is missing items" answer, shown in the banner: not a console error.
+      if (err.status !== 422) console.error('Error loading application workspace:', err)
       const message = err.message || 'Failed to prepare application workspace.'
       setError(message)
       setWorkspaceError(message)
@@ -1054,7 +1057,7 @@ export default function ApplicationWorkspaceModal({
                   border: '1px solid var(--border)',
                 }}
               >
-                Status: {formatStatusLabel(appStatus)}
+                Status: {needsProfile ? 'Needs your details' : formatStatusLabel(appStatus)}
               </span>
             </div>
             <h2 style={{ margin: '6px 0 2px 0', fontSize: '20px', fontWeight: 800, color: 'var(--text-primary)' }}>

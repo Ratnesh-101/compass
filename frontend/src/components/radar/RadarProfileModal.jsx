@@ -699,6 +699,7 @@ function RadarProfileModalContent({
               onClick={handleClose}
               style={{
                 padding: '9px 16px',
+                minHeight: '44px',
                 borderRadius: '8px',
                 background: 'transparent',
                 color: 'var(--text-secondary)',
@@ -715,6 +716,7 @@ function RadarProfileModalContent({
               disabled={isBusy || !isFormComplete}
               style={{
                 padding: '10px 20px',
+                minHeight: '44px',
                 borderRadius: '8px',
                 background: 'var(--brand)',
                 color: 'var(--accent-text, #1b1a17)',

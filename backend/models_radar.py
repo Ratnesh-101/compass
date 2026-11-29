@@ -260,7 +260,7 @@ class UserOpportunityProfileIn(BaseModel):
     degree_specialization: Optional[str] = None
     university: Optional[str] = None
     academic_year: Optional[int] = Field(None, ge=1, le=5)  # 1..5
-    grad_month: Optional[int] = Field(6, ge=1, le=12)
+    grad_month: Optional[int] = Field(None, ge=1, le=12)
     grad_year: Optional[int] = None
     cgpa: Optional[float] = Field(None, ge=0.0, le=100.0)
     cgpa_scale: Optional[float] = Field(10.0, ge=4.0, le=100.0)

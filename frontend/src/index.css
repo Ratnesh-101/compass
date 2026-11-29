@@ -122,7 +122,7 @@
   --guide-link: var(--text-muted);
 
   /* Unified Tab Indicators (>= 4.5:1 contrast against light cards #ffffff/#f7f5ef) */
-  --tab-active-text: var(--guide-amber-text);
+  --tab-active-text: #92400e; /* 6.3:1 on the hover surface #f2eee6 (amber-700 was 4.34:1) */
   --tab-active-indicator: var(--guide-amber-text);
 }
 

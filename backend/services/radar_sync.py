@@ -35,6 +35,7 @@ from backend.memory.radar_close import (
     reopen_wrongly_closed,
 )
 from backend.models_radar import EmployerType, OpportunityStatus
+from backend.services.radar_aggregator import is_junk_page
 from backend.services.radar_ats_adapters import (
     fetch_all_public_ats_opportunities,
     is_india_or_remote,
@@ -152,8 +153,8 @@ async def run_radar_sync(source_filter: Optional[str] = None, dry_run: bool = Fa
             try:
                 records_discovered += 1
                 canonical = opp.get("canonical_url")
-                if not canonical:
-                    records_skipped += 1
+                if not canonical or is_junk_page(opp.get("role_title"), canonical, opp.get("official_application_url")):
+                    records_skipped += 1  # no canonical URL, or a search/help/social page rather than a posting
                     return
 
                 posting_dt = None
@@ -363,7 +364,7 @@ async def run_radar_sync(source_filter: Optional[str] = None, dry_run: bool = Fa
                         for gh in gh_opps:
                             records_discovered += 1
                             canonical = gh["canonical_url"]
-                            if not canonical:
+                            if not canonical or is_junk_page(gh.get("role_title"), canonical, gh.get("official_application_url")):
                                 records_skipped += 1
                                 continue
 
@@ -422,6 +423,9 @@ async def run_radar_sync(source_filter: Optional[str] = None, dry_run: bool = Fa
                             comp = parts[0].strip() if len(parts) > 1 else "Emerging Tech / Lab"
                             role = parts[1].strip() if len(parts) > 1 else title
 
+                            if is_junk_page(role, url):
+                                records_skipped += 1  # search, Q&A, dictionary and help pages are not postings
+                                continue
                             cat = infer_category(role)
                             emp_type = infer_employer_type(comp, cat)
 

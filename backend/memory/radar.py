@@ -1054,7 +1054,7 @@ async def get_user_opportunity_profile_and_master(user_id: str) -> Tuple[Optiona
                     degree_specialization=row["degree_specialization"],
                     university=row["university"],
                     academic_year=row["academic_year"],
-                    grad_month=row["grad_month"],
+                    grad_month=row["grad_month"] if row["grad_year"] else None,  # no June without a graduation year
                     grad_year=row["grad_year"],
                     cgpa=float(row["cgpa"]) if row.get("cgpa") is not None else None,
                     cgpa_scale=float(row["cgpa_scale"]) if row.get("cgpa_scale") is not None else 10.0,

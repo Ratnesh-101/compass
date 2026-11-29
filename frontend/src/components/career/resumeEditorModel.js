@@ -181,7 +181,8 @@ export function contentToSections(c = {}) {
       title: p.title || '', description: p.description || '',
       technologies: (p.technologies || []).join(', '), link: p.project_url || p.repo_url || '',
     })),
-    experience: (c.experience || []).map((x) => ({
+    // Entries the parser filed as internships are shown (and saved) under Experience, where the editor lists them.
+    experience: [...(c.experience || []), ...(c.internships || [])].map((x) => ({
       company: x.company || '', role_title: x.role_title || '', start_date: x.start_date || '',
       end_date: x.end_date || '', is_current: Boolean(x.is_current), highlights: (x.highlights || []).join('\n'),
     })),
@@ -237,6 +238,7 @@ export function buildSectionsContent(sections, existing = {}) {
       return { ...prev, ...p, repo_url: prev.repo_url || null }
     }),
     experience,
+    internships: [], // already part of `experience` (see contentToSections), so they are not saved twice
     linkedin_url: l.value.linkedin_url,
     github_or_portfolio: l.value.github_url,
     relevant_links: relevant,
