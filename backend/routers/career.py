@@ -101,6 +101,7 @@ from backend.services.career_resume import (
     build_default_master_for_user,
     generate_resume_docx,
     generate_resume_html,
+    with_master_extra_details,
     analyze_extraction_diagnostics,
     parse_uploaded_resume_text,
     tailor_resume_for_opportunity,
@@ -310,6 +311,16 @@ async def validate_resume_endpoint(resume_id: int, request: Request):
     return report
 
 
+async def _with_master_details(res, user_id: str):
+    """A tailored resume exported with the master's Portfolio, Work authorization and Notice period."""
+    if res.is_master:
+        return res
+    master = await get_master_resume(user_id)
+    if not master:
+        return res
+    return res.model_copy(update={"content": with_master_extra_details(res.content, master.content)})
+
+
 @router.get("/resumes/{resume_id}/export", response_class=HTMLResponse)
 @router.get("/resumes/{resume_id}/export/html", response_class=HTMLResponse)
 async def export_resume_html_endpoint(
@@ -343,7 +354,7 @@ async def export_resume_html_endpoint(
     if res.opportunity_id:
         opp = await get_opportunity_by_id(res.opportunity_id, user_id)
 
-    html = generate_resume_html(res, opp, template=template)
+    html = generate_resume_html(await _with_master_details(res, user_id), opp, template=template)
     return HTMLResponse(
         content=html,
         status_code=200,
@@ -382,7 +393,7 @@ async def export_resume_docx_endpoint(
     if res.opportunity_id:
         opp = await get_opportunity_by_id(res.opportunity_id, user_id)
 
-    docx_bytes = generate_resume_docx(res, opp)
+    docx_bytes = generate_resume_docx(await _with_master_details(res, user_id), opp)
     filename = re.sub(r"[^\w\s-]", "", res.title).strip().replace(" ", "_") or "Resume"
     return Response(
         content=docx_bytes,

@@ -167,6 +167,12 @@ const SECTION_PATTERNS = [
   [/linkedin|github|portfolio|work auth|notice/i, 'links'],
 ]
 
+/** The My resume section a free-text message points at ("add your education"), or null. */
+export function sectionFromText(text) {
+  const hit = SECTION_PATTERNS.find(([pattern]) => pattern.test(String(text || '')))
+  return hit ? hit[1] : null
+}
+
 /**
  * Which My resume section to open for a blocked application ("education", "projects", ...),
  * or null when the blocker is not tied to one section (for example a missing name).
@@ -175,10 +181,16 @@ export function blockedSection(app) {
   if (!blockedMessage(app)) return null
   const raw = [...(app?.missing_fields || []), ...(app?.resume?.validation_report?.missing_fields || [])]
   for (const value of raw) {
-    const hit = SECTION_PATTERNS.find(([pattern]) => pattern.test(String(value || '')))
-    if (hit) return hit[1]
+    const section = sectionFromText(value)
+    if (section) return section
   }
   return null
+}
+
+/** The My resume section the workspace should open: from the application's blocker, else from the error text. */
+export function blockedWorkspaceSection(application, status, resume, errorText) {
+  const app = { ...(application || {}), status: String(status || '').toUpperCase(), resume }
+  return blockedSection(app) || sectionFromText(errorText)
 }
 
 // ---------------------------------------------------------------------------

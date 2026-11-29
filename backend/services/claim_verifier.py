@@ -224,9 +224,11 @@ def extract_claims(content: ResumeContent) -> list[dict]:
         if cleaned_cert and not add_claim("certification", cleaned_cert, cleaned_cert, f'"{cleaned_cert}" certification'):
             return claims[:12]
 
-    # 4. Awards & Hackathons
+    # 4. Awards & Hackathons (a personal or local award cannot be found on the web: it is "Your own work")
     for award in (getattr(content, "awards", []) or []) + (getattr(content, "hackathons", []) or []):
         cleaned_award = _clean_claim_text(award) if isinstance(award, str) else ""
+        if cleaned_award and is_personal_award(cleaned_award):
+            continue
         if cleaned_award and not add_claim("award", cleaned_award, cleaned_award, f'"{cleaned_award}"'):
             return claims[:12]
 
@@ -267,9 +269,23 @@ def extract_claims(content: ResumeContent) -> list[dict]:
     return claims[:12]
 
 
+_PERSONAL_AWARD_RE = re.compile(
+    r"\b(?:hostel|dorm|dormitory|inter-?house|intra-?(?:college|school)|school-level|college-level|class|classroom|"
+    r"department|departmental|club|society|internal|local|neighbou?rhood|mess)\b",
+    re.IGNORECASE,
+)
+
+
+def is_personal_award(text: str) -> bool:
+    """True for a small, local award ("won hostel contest"): nothing a web search can confirm."""
+    return bool(_PERSONAL_AWARD_RE.search(text or ""))
+
+
 def has_self_reported_content(content: ResumeContent) -> bool:
     """Check if resume contains self-reported work, achievements or skills."""
     if getattr(content, "skills", None) or getattr(content, "achievements", None) or getattr(content, "summary", None):
+        return True
+    if any(isinstance(a, str) and is_personal_award(a) for a in (getattr(content, "awards", []) or []) + (getattr(content, "hackathons", []) or [])):
         return True
     for p in getattr(content, "projects", []) or []:
         if getattr(p, "description", None) or getattr(p, "highlights", None):
@@ -541,7 +557,7 @@ async def _verify_claims_impl(
 
             # 2. Web search claims
             if not tavily_used:
-                return ClaimCheck(kind=kind, text=text, status="cannot_check", evidence=[], note="Online verification is not available right now.")
+                return ClaimCheck(kind=kind, text=text, status="cannot_check", evidence=[], note="Could not check this online.")
 
             query = claim.get("query") or f'"{claim.get("entity", text)}"'
             entity = claim.get("entity", text)
@@ -566,7 +582,7 @@ async def _verify_claims_impl(
                 except RuntimeError:
                     tavily_used = False
                     notice = "Online checking (Tavily) is not available at the moment, so only link checks ran. Try again later."
-                    return ClaimCheck(kind=kind, text=text, status="cannot_check", evidence=[], note="Online verification is not available right now.")
+                    return ClaimCheck(kind=kind, text=text, status="cannot_check", evidence=[], note="Could not check this online.")
                 except Exception as exc:
                     status_code = getattr(exc, "status_code", None)
                     if status_code is None and hasattr(exc, "response"):
@@ -574,7 +590,7 @@ async def _verify_claims_impl(
                     if status_code in (402, 429):
                         tavily_used = False
                         notice = TAVILY_LIMIT_MESSAGE
-                        return ClaimCheck(kind=kind, text=text, status="cannot_check", evidence=[], note=TAVILY_LIMIT_MESSAGE)
+                        return ClaimCheck(kind=kind, text=text, status="cannot_check", evidence=[], note="Could not check this online.")
                     return ClaimCheck(kind=kind, text=text, status="error", evidence=[], note="The check did not finish.")
 
         tasks = [verify_single_claim(c) for c in claims]

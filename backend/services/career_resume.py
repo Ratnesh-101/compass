@@ -282,6 +282,8 @@ def tailor_resume_for_opportunity(
         hackathons=master.hackathons,
         publications=master.publications,
         leadership_and_volunteering=master.leadership_and_volunteering,
+        relevant_links=list(master.relevant_links or []),
+        evidence_notes=carry_extra_detail_notes(master),
     )
 
     report = validate_resume_against_master(tailored_content, master, opportunity)
@@ -312,6 +314,25 @@ def resolve_template_id(template: Optional[str]) -> str:
         return "ats_classic"
     norm = template.strip().lower()
     return TEMPLATE_ALIASES.get(norm, "ats_classic")
+
+
+def carry_extra_detail_notes(master: ResumeContent) -> Dict[str, str]:
+    """The Work authorization and Notice period notes of the master resume (nothing else from its notes)."""
+    notes = master.evidence_notes or {}
+    return {k: str(notes[k]) for k in ("work_authorization", "notice_period") if str(notes.get(k) or "").strip()}
+
+
+def with_master_extra_details(c: ResumeContent, master: Optional[ResumeContent]) -> ResumeContent:
+    """A copy of a tailored resume that also carries the master's Portfolio, Work authorization and Notice period.
+
+    Resumes tailored before those fields were carried over still export them. Values already on the
+    tailored resume win.
+    """
+    if master is None:
+        return c
+    links = list(c.relevant_links or []) or list(master.relevant_links or [])
+    notes = {**carry_extra_detail_notes(master), **(c.evidence_notes or {})}
+    return c.model_copy(update={"relevant_links": links, "evidence_notes": notes})
 
 
 def resume_extra_details(c: ResumeContent) -> List[Tuple[str, str, bool]]:
@@ -595,6 +616,10 @@ _PROJECT_HEADER_DASH_RE = re.compile(r"\s[-–—]\s")
 _EDU_SEGMENT_RE = re.compile(r"\s?\|\s?|\s[-–—]\s")
 _EDU_YEAR_RE = re.compile(r"\b(?:19|20)\d\d\s{0,8}(?:[-–—~]|\bto\b)\s{0,8}(?:(?:19|20)\d\d|present)\b|\b(?:19|20)\d\d\b", re.IGNORECASE)
 _EDU_GPA_RE = re.compile(r"(?:CGPA|GPA|Grade)[\s:]{0,8}[0-9.]+(?:/[0-9.]+)?%?", re.IGNORECASE)
+_EDU_MONTH_YEAR_RE = re.compile(
+    r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{0,6}\.?[ \t]{0,3}(?:19|20)\d\d\b", re.IGNORECASE
+)
+_EDU_EMPTY_PARENS_RE = re.compile(r"\([\s\-–—~]*(?:to[\s\-–—~]*)?(?:present[\s\-–—~]*)?\)", re.IGNORECASE)
 _EDU_INSTITUTION_TERMS = ("university", "institute", "college", "school", "academy")
 _EDU_DEGREE_TERMS = ("b.tech", "b.e.", "b.s.", "bs", "bachelor", "master", "m.tech", "ph.d", "b.sc", "m.sc", "mba", "diploma")
 
@@ -631,9 +656,16 @@ def parse_grad_month(text: Optional[str]) -> int:
     )
     if cue_m and cue_m.group(1):
         return _GRAD_MONTH_MAP.get(cue_m.group(1).lower(), 6)
-    m = _GRAD_MONTH_RE.search(cl)
-    if m:
-        return _GRAD_MONTH_MAP.get(m.group(1).lower(), 6)
+    # "Aug 2023 - May 2027": the graduation month is the END of the range, never its start.
+    full = cl
+    seps = list(re.finditer(r"\s[-–—~]\s|\sto\s", cl, re.IGNORECASE))
+    if seps:
+        cl = cl[seps[-1].end():]
+        if re.match(r"\s*(?:present|current|ongoing|now)\b", cl, re.IGNORECASE):
+            return 6
+    matches = _GRAD_MONTH_RE.findall(cl) or _GRAD_MONTH_RE.findall(full)
+    if matches:
+        return _GRAD_MONTH_MAP.get(matches[-1].lower(), 6)
     return 6
 
 
@@ -709,7 +741,8 @@ def _split_project_header(header: str) -> Optional[Tuple[str, str]]:
 
 def _split_education_line(line: str) -> Tuple[str, str]:
     """Return (institution, degree) from an education line without using year-range hyphens."""
-    stripped = _EDU_YEAR_RE.sub(" ", _EDU_GPA_RE.sub(" ", line))
+    stripped = _EDU_YEAR_RE.sub(" ", _EDU_GPA_RE.sub(" ", _EDU_MONTH_YEAR_RE.sub(" ", line)))
+    stripped = _EDU_EMPTY_PARENS_RE.sub(" ", stripped)  # "(2023 - 2027)" leaves "( )" behind
     stripped = re.sub(r"\s+", " ", stripped)
 
 
@@ -1054,13 +1087,13 @@ def parse_uploaded_resume_text(raw_text: str) -> ResumeContent:
                 trailing_highlight = None
                 if date_match:
                     d_str = date_match.group(1)
-                    before = line_clean[:date_match.start()].strip(" \t|,-–—.;:")
-                    after = line_clean[date_match.end():].lstrip(" \t.,;:|-–—")
+                    before = line_clean[:date_match.start()].strip(" \t|,-–—.;:([")  # the "(" that opens "(May 2025 - Jul 2025)"
+                    after = line_clean[date_match.end():].lstrip(" \t.,;:|-–—)]")
                     if before:
                         comp = before
                         trailing_highlight = after if len(after.split()) >= 3 else None
                     else:
-                        comp = comp.replace(d_str, "").strip(" \t|,-–—")
+                        comp = comp.replace(d_str, "").strip(" \t|,-–—()[]")
                     norm_d = re.sub(r"\bto\b", "-", d_str, flags=re.IGNORECASE)
                     parts = [p.strip() for p in re.split(r"[-–—~]", norm_d) if p.strip()]
                     start_d = parts[0] if parts else None
