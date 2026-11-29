@@ -180,11 +180,11 @@ export function generateFollowUpSuggestions({
     combinedContext.includes('calendar') ||
     combinedContext.includes('conflict') ||
     combinedContext.includes('weekend') ||
-    /(plan|agenda|todo|tasks?|schedule)[\s\S]*today|today[\s\S]*(plan|agenda|todo|tasks?|schedule)/.test(combinedContext) ||
+    /\b(plan|agenda|todo|tasks?|schedule)\b[\s\S]*\btoday\b|\btoday\b[\s\S]*\b(plan|agenda|todo|tasks?|schedule)\b/.test(combinedContext) ||
     combinedContext.includes('roadmap') ||
     combinedContext.includes('overdue') ||
     combinedContext.includes('deadline') ||
-    /due/.test(combinedContext) ||
+    /\bdue\b/.test(combinedContext) ||
     combinedContext.includes('prioritize')
 
   // Score domains so the most pertinent domain gets primary placement
