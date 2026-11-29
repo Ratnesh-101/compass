@@ -59,7 +59,7 @@ export default function TimelineHeader({
               ) : (
                 <span>Timeline Feed</span>
               )}
-              <span style={{ color: 'var(--text-secondary)', fontWeight: '400', fontSize: '14px' }}>, {today}</span>
+              <span style={{ color: 'var(--text-secondary)', fontWeight: '400', fontSize: '14px' }}>{today}</span>
             </h2>
 
             {domainMeta && onSelectDomain && (

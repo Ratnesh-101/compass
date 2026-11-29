@@ -544,7 +544,7 @@ export default function Dashboard({
                   <rect width="7" height="9" x="14" y="12" rx="1" />
                   <rect width="7" height="5" x="3" y="16" rx="1" />
                 </svg>
-                <span>Dashboard,</span>
+                <span>Dashboard</span>
                 <span style={{ color: 'var(--text-muted)', fontWeight: '400', fontSize: '15px' }}>
                   {today}
                 </span>

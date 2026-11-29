@@ -15,9 +15,10 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
 from backend.memory import conversations, structured
-from backend.memory.chat_pending import resolve_chat_pending_action
+from backend.memory.chat_pending import PENDING_TTL_MINUTES, resolve_chat_pending_action
 from backend.services.user_timezone import display_zone_name
-from backend.services.task_labels import relabel_single
+from backend.services.task_labels import domain_from_text, relabel_single
+from backend.services.task_duration import split_duration
 from backend.services.task_intake_parse import (
     MAX_ITEMS,
     IntakeItem,
@@ -39,7 +40,7 @@ from backend.services.task_time import (
 logger = logging.getLogger("compass.services.task_intake")
 
 ACTION = "add_tasks"
-PREVIEW_EXPIRY_MINUTES = 5
+PREVIEW_EXPIRY_MINUTES = PENDING_TTL_MINUTES  # same TTL as every other chat confirmation card
 NOT_A_LIST_REPLY = "I couldn't find a list of tasks in that message. Paste one task per line and I'll show you a preview."
 
 
@@ -72,14 +73,21 @@ def _preview_items(parsed: ParsedIntake, tz_name: str, now_utc: Optional[datetim
     """Resolve every item's due text in the user's zone; unparsed text is reported, never guessed."""
     out = []
     for item in parsed.items:
+        title, found_minutes = split_duration(item.title)
+        if not title:
+            title, found_minutes = item.title, None
+        duration = found_minutes or item.duration_minutes
+        domain = item.domain
+        if domain in (None, "", "general"):  # per item: only this item's own words decide its domain
+            domain = domain_from_text(title) or "general"
         due = resolve_due(item.due_text, tz_name, now_utc)
         hint = _same_weekday_hint(item.due_text, tz_name, now_utc) if due.due_date else ""
         out.append({
             "due_hint": hint,
-            "title": item.title,
-            "domain": item.domain,
+            "title": title,
+            "domain": domain,
             "priority": item.priority,
-            "duration_minutes": item.duration_minutes,
+            "duration_minutes": duration,
             "due_date": due.due_date.isoformat() if due.due_date else None,
             "due_at": due.due_at.isoformat() if due.due_at else None,
             "due_label": due.label,
@@ -163,7 +171,8 @@ async def handle_intake_preview(*, message: str, conv_id: str, owner_identity: s
     tz_name = request_timezone.get() or "UTC"
     det_items, unparsed = parse_clauses(message)
     table = None if items else parse_task_list(message)
-    parsed = ParsedIntake(tuple(IntakeItem(**relabel_single(d, message)) for d in items), len(items), ()) if items else table
+    batch = bool(items) and (len(items) > 1 or len(det_items) > 1)  # several tasks: label each from its own words
+    parsed = ParsedIntake(tuple(IntakeItem(**relabel_single(d, message, batch=batch)) for d in items), len(items), ()) if items else table
     if parsed is None and not items and not (len(det_items) >= 2 and not unparsed):
         from backend.services import task_intake_llm
 

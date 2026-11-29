@@ -79,14 +79,14 @@ class MockDbPool:
 # ---------------------------------------------------------------------------
 def test_infeasible_when_demand_exceeds_capacity():
     """Verify _arithmetic_verdict flags INFEASIBLE when demand exceeds effective capacity * 1.15."""
-    # 40h demand against 16h nominal capacity (effective = 12.8h, threshold = 14.72h)
+    # 40h demand against 16h capacity (days x hours per day, no hidden discount)
     verdict = _arithmetic_verdict(demand=40.0, capacity=16.0)
     assert verdict.verdict == "INFEASIBLE"
     assert verdict.demand_hours == 40.0
     assert verdict.capacity_hours == 16.0
-    assert verdict.overcommit_hours == 27.2  # 40 - 12.8
-    assert verdict.must_cut_hours == 27.2
-    assert verdict.utilisation_pct == 312.5
+    assert verdict.overcommit_hours == 24.0  # 40 - 16
+    assert verdict.must_cut_hours == 24.0
+    assert verdict.utilisation_pct == 250.0
     assert not verdict.accepts
 
 

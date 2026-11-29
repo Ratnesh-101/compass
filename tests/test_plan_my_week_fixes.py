@@ -193,8 +193,9 @@ def test_offline_facts_daily_limit_uses_shared_message():
     from backend.services.tavily_messages import TAVILY_LIMIT_MESSAGE
 
     out = offline_current_facts_text("I'll remind you to check back tomorrow.", reason="budget")
-    assert out.startswith(TAVILY_LIMIT_MESSAGE)
-    assert "remind" not in out.lower()
+    assert out == TAVILY_LIMIT_MESSAGE
+    out2 = offline_current_facts_text("Python 3.13.1 is the latest.", reason="budget")
+    assert out2 == TAVILY_LIMIT_MESSAGE
 
 
 @pytest.mark.asyncio

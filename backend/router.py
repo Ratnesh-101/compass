@@ -43,6 +43,7 @@ from backend.router_helpers import (
 from backend.services.chat_preferences import parse_preferences_intent
 from backend.services.task_intake_llm import extract_prose_tasks, llm_available, looks_like_prose_task_list
 from backend.services.task_intake_parse import parse_task_list
+from backend.services.add_task_phrase import as_english_add_task, starts_with_add_task
 from backend.services.task_intent import CAPABILITY_REPLY, blocks_task_creation, is_capability_question
 
 logger = logging.getLogger("compass.router")
@@ -261,10 +262,12 @@ async def _route_message_inner(
         prose_items = await _prose_task_items(message)
         if prose_items:
             return "add_tasks_preview", {"message": message, "items": prose_items}, ""
-    if is_explicit_task_creation(message):
-        extracted = _extract_task_creation_args(message)
+    if is_explicit_task_creation(message) or (starts_with_add_task(message) and not blocks_task_creation(message)):
+        extracted = _extract_task_creation_args(as_english_add_task(message))
         if not extracted.get("title"):
             return None, None, "What would you like to name this task? Please provide a title or description."
+        if starts_with_add_task(message):
+            return "add_task", extracted, ""  # the command wins over the model and the other routes
     if is_tavily_verification_intent(message):
         claim, entity = await resolve_verification_claim_and_entity(
             message=message,

@@ -19,6 +19,7 @@ from typing import Any, AsyncGenerator, Dict, List, Literal, Optional, Union
 from openai import AsyncOpenAI
 from pydantic import BaseModel, Field, field_validator
 
+from backend.agents.feasibility_balance import normalize_plan
 from backend.agents.feasibility_format import (
     describe_tasks,
     estimate_entries,
@@ -180,14 +181,14 @@ smaller.
 Rules you must follow:
 1. Do the arithmetic. demand = sum of estimated hours. capacity is given to you. \
 Compare them. Do not hand-wave.
-2. Apply a realism discount: humans do not achieve 100% of nominal capacity. Treat \
-effective capacity as 80% of nominal unless told otherwise.
+2. Capacity is days x focused hours per day exactly as given; apply no further discount.
+   Use that one capacity figure for every comparison.
 3. Challenge any estimate that looks implausibly low for the work described. List \
 each one you challenge.
 4. Verdict rules:
-   - FEASIBLE   if demand <= effective capacity
-   - AT_RISK    if demand <= effective capacity * 1.15
-   - INFEASIBLE if demand >  effective capacity * 1.15
+   - FEASIBLE   if demand <= capacity
+   - AT_RISK    if demand <= capacity * 1.15
+   - INFEASIBLE if demand >  capacity * 1.15
 5. If INFEASIBLE, state exactly how many hours must be cut.
 
 Respond with ONLY a JSON object, no prose, no markdown fences:
@@ -331,7 +332,7 @@ def _heuristic_proposal(tasks: List[Dict[str, Any]]) -> PlannerProposal:
 
 
 def _arithmetic_verdict(demand: float, capacity: float) -> FeasibilityVerdict:
-    effective = round(capacity * 0.8, 2)
+    effective = round(capacity, 2)  # one capacity figure: days x hours per day, no hidden discount
     over = round(max(0.0, demand - effective), 2)
     util = round((demand / effective * 100.0), 1) if effective > 0 else 999.9
     verdict: Literal["FEASIBLE", "AT_RISK", "INFEASIBLE"]
@@ -349,8 +350,8 @@ def _arithmetic_verdict(demand: float, capacity: float) -> FeasibilityVerdict:
         utilisation_pct=util,
         must_cut_hours=over if verdict == "INFEASIBLE" else 0.0,
         reasoning=(
-            f"{demand}h of work against {capacity}h nominal capacity "
-            f"({effective}h effective at 80%). Utilisation {util}%."
+            f"{demand}h of work against {capacity}h available. "
+            f"Utilisation {util}%, {over}h over."
         ),
         challenged_estimates=[],
     )
@@ -359,7 +360,7 @@ def _arithmetic_verdict(demand: float, capacity: float) -> FeasibilityVerdict:
 def _greedy_triage(proposal: PlannerProposal,
                    verdict: FeasibilityVerdict) -> TriagePlan:
     """Deterministic cut: keep by deadline then priority until capacity is full."""
-    effective = round(verdict.capacity_hours * 0.8, 2)
+    effective = round(verdict.capacity_hours, 2)
     ordered = sorted(
         proposal.loads,
         key=lambda x: (x.due_date or "9999-12-31", -_PRIORITY_HOURS.get(x.priority, 2.0)),
@@ -381,7 +382,7 @@ def _greedy_triage(proposal: PlannerProposal,
     return TriagePlan(
         keep=keep, defer=defer, drop=drop, verdict=verdict, rounds_used=0,
         narrative=(
-            f"Fitted {round(running, 2)}h into {effective}h of effective capacity. "
+            f"Fitted {round(running, 2)}h into {effective}h of capacity. "
             f"{len(defer)} deferred, {len(drop)} dropped."
         ),
         degraded=True,
@@ -592,7 +593,7 @@ async def run_feasibility_review(
     if verdict.accepts:
         round1_plan = TriagePlan(
             keep=proposal.loads, defer=[], drop=[], verdict=verdict, rounds_used=1,
-            narrative="The plan fits within effective capacity. No cuts required.",
+            narrative="The plan fits within your available hours. No cuts required.",
             degraded=degraded,
             default_duration_titles=estimate_entries(tasks, proposal.loads, _heuristic_hours),
         )
@@ -652,6 +653,7 @@ async def run_feasibility_review(
     final_verdict = _arithmetic_verdict(demand, capacity)
     final_verdict.challenged_estimates = verdict.challenged_estimates
     revised_plan.verdict = final_verdict
+    normalize_plan(revised_plan, capacity, proposal.loads)  # one capacity figure; no task left out
     revised_plan.default_duration_titles = estimate_entries(tasks, proposal.loads, _heuristic_hours)
 
     step += 1

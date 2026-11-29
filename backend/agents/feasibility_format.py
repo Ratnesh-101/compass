@@ -97,8 +97,9 @@ def format_buckets_summary(keep: List[Any], defer: List[Any], drop: List[Any], m
 def capacity_explainer(days: float, hours_per_day: float, capacity: float) -> str:
     """Say what 'N days x Mh/day' means, so the per-day figure is not a mystery number."""
     return (
-        f"The {hours_per_day:g}h a day is your daily focus capacity (from your working hours), "
-        f"so {days:g} days give {capacity:g}h."
+        f"Hours available = days x hours per day = {days:g} x {hours_per_day:g}h = {capacity:g}h. "
+        f"The {hours_per_day:g}h a day is the focused-hours figure you gave, or the default of 4h when you "
+        f"did not give one. It is not derived from your working hours, and no extra break discount is applied."
     )
 
 
@@ -134,7 +135,7 @@ def format_feasibility_summary(
     """Build the complete, consistent user-facing summary string."""
     v = plan.verdict
     capacity = round(max(0.5, float(days) * float(hours_per_day)), 2)
-    usable_capacity = round(capacity * 0.8, 2)
+    usable_capacity = capacity  # one capacity figure everywhere: days x hours per day
 
     # Empty case: no tasks in any bucket and no user-supplied workload hours
     if not plan.keep and not plan.defer and not plan.drop and (workload_hours is None or workload_hours <= 0):
@@ -147,8 +148,7 @@ def format_feasibility_summary(
         verdict_text = "Yes, it fits" if demand <= usable_capacity else "Not all of it fits"
         summary = (
             f"{verdict_text}: {demand:g}h of work against {capacity:g}h available "
-            f"({days} days × {hours_per_day:g}h/day; about {usable_capacity:g}h of that is "
-            f"usable focus time after breaks, giving {util_pct}% utilisation)."
+            f"({days:g} days × {hours_per_day:g}h/day; {util_pct}% utilisation)."
         )
         summary += " " + capacity_explainer(days, hours_per_day, capacity)
         if demand > usable_capacity:
@@ -167,9 +167,8 @@ def format_feasibility_summary(
         verdict_text = "Not all of it fits"
 
     capacity_phrase = (
-        f"{capacity:g}h available ({days} days × {hours_per_day:g}h/day; "
-        f"about {usable_capacity:g}h of that is usable focus time after breaks, "
-        f"{util_pct}% utilisation)"
+        f"{capacity:g}h available ({days:g} days × {hours_per_day:g}h/day; "
+        f"{util_pct}% utilisation, {max(demand - capacity, 0):.1f}h over)"
     )
     buckets_text = format_buckets_summary(plan.keep, plan.defer, plan.drop)
 

@@ -8,6 +8,7 @@ Both are tenant-scoped: the caller's ``user_id`` is required.
 from typing import Any, Dict, Optional, Union
 import logging
 
+from backend.agents.feasibility_balance import normalize_plan
 from backend.services.ownership import scope_owner
 from backend.skills.registry import register_skill
 
@@ -107,6 +108,7 @@ async def handle_assess_feasibility(args: Dict[str, Any], pool: Any) -> Dict[str
         except Exception as e:
             logger.warning("Retry without domain filter failed: %s", e)
 
+    normalize_plan(plan, round(max(0.5, float(days) * float(hours)), 2))
     from backend.agents.feasibility_format import format_feasibility_summary
     summary = format_feasibility_summary(
         plan,
