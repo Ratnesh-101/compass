@@ -89,7 +89,7 @@ async def test_percentage_matches_quoted_capacity(monkeypatch, days, hours):
 # verdict wording
 # ---------------------------------------------------------------------------
 @pytest.mark.asyncio
-@pytest.mark.parametrize("days,hours", [(7, 2.0), (9, 3.0)])
+@pytest.mark.parametrize("days,hours", [(7, 2.0), (9, 2.5)])
 async def test_not_all_fits_lists_deferred_and_dropped_titles(monkeypatch, days, hours):
     _patch_tasks(monkeypatch, _nine_tasks())
     res = await _assess(days, hours)

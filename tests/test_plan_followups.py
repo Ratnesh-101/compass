@@ -152,9 +152,8 @@ def test_offline_fallback_is_only_the_honest_message_for_budget_limit():
 
     text = TAVILY_LIMIT_MESSAGE + " This update includes faster startup times, pattern-matching enhancements and a new JIT."
     out = offline_current_facts_text(text, reason="budget")
-    assert out.startswith(TAVILY_LIMIT_MESSAGE)
-    assert "startup" not in out and "pattern" not in out and "JIT" not in out
-    assert "official" in out.lower()
+    assert out == TAVILY_LIMIT_MESSAGE
+    assert "can't confirm the current version" not in out
 
 
 def test_offline_fallback_without_budget_reason_is_also_only_the_fallback():

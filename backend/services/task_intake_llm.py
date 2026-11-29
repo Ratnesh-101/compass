@@ -120,7 +120,7 @@ def _to_items(drafts: List[TaskDraft], message: str) -> List[IntakeItem]:
         # Honour parenthesised category per item and keep categories strictly separate
         # Labels are deterministic: an explicit per-item label wins, then keyword rules, then the model's guess.
         scope = f"{message} {raw_title}" if len(drafts) == 1 else f"{raw_title} {due_text}"
-        model_domain = d.domain if "domain" in d.model_fields_set else None
+        model_domain = d.domain if ("domain" in d.model_fields_set and len(drafts) == 1) else None  # batch: rules only
         if find_context(message) and model_domain in (None, "general"):
             model_domain = "coursework"  # "... for my data structures exam": the stated context is class work
         domain = resolve_domain(scope, model_domain, explicit=paren_domain)

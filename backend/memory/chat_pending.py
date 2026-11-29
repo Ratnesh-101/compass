@@ -19,7 +19,7 @@ logger = logging.getLogger("compass.memory.chat_pending")
 PENDING_TTL_MINUTES = 30
 PENDING_MAX_TTL_MINUTES = 120
 EXPIRED_NOTICE = (
-    "That confirmation expired after 30 minutes, so nothing was changed. "
+    f"That confirmation expired after {PENDING_TTL_MINUTES} minutes, so nothing was changed. "
     "Please say what you want to do again and I will set up a fresh confirmation."
 )
 

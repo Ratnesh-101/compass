@@ -325,9 +325,9 @@ def test_feasibility_explains_hours_per_day_and_suggests_cuts():
 
     text = format_feasibility_summary(_plan(defer=["Side project"], drop=["Reorganise notes"]), days=2.5,
                                       hours_per_day=4.0)
-    assert "4h a day is your daily focus capacity" in text
-    assert "working hours" in text
-    assert "2.5 days give 10h" in text
+    assert "The 4h a day is the focused-hours figure" in text
+    assert "Hours available = days x hours per day" in text
+    assert "2.5 x 4h = 10h" in text
     assert 'cut or postpone the lowest-priority work first: "Reorganise notes", "Side project"' in text
 
 
@@ -336,7 +336,7 @@ def test_feasibility_when_it_fits_has_explainer_but_no_cut_advice():
 
     text = format_feasibility_summary(_plan(demand=3.0), days=2.5, hours_per_day=4.0)
     assert text.startswith("Yes, it fits")
-    assert "daily focus capacity" in text and "To make it fit" not in text
+    assert "focused-hours figure" in text and "To make it fit" not in text
 
 
 def test_feasibility_workload_only_suggests_how_much_to_cut():
@@ -345,4 +345,4 @@ def test_feasibility_workload_only_suggests_how_much_to_cut():
     empty = SimpleNamespace(verdict=SimpleNamespace(demand_hours=20.0), keep=[], defer=[], drop=[],
                             default_duration_titles=[])
     text = format_feasibility_summary(empty, days=2.5, hours_per_day=4.0, workload_hours=20.0)
-    assert "daily focus capacity" in text and "cut about 12h" in text
+    assert "focused-hours figure" in text and "cut about 10h" in text

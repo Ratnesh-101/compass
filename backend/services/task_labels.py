@@ -122,11 +122,15 @@ def resolve_priority(text: Optional[str], explicit: Optional[str] = None) -> str
     return explicit_priority(text) or priority_from_text(text) or "medium"
 
 
-def relabel_single(item: dict, message: str) -> dict:
-    """Copy of a model-built task dict with deterministic priority and domain taken from the user's message."""
+def relabel_single(item: dict, message: str, batch: bool = False) -> dict:
+    """Copy of a model-built task dict with deterministic priority and domain.
+
+    One task: the whole message is the scope. Several tasks (`batch`): each item is labelled from its own
+    title only, so "lab report" in one item never makes "yoga" in another item coursework."""
     out = dict(item)
-    out["priority"] = resolve_priority(f"{message} {item.get('title') or ''}")
-    out["domain"] = resolve_domain(f"{message} {item.get('title') or ''}", item.get("domain"))
+    scope = str(item.get("title") or "") if batch else f"{message} {item.get('title') or ''}"
+    out["priority"] = resolve_priority(scope)
+    out["domain"] = resolve_domain(scope, item.get("domain") if not batch else None)
     return out
 
 
