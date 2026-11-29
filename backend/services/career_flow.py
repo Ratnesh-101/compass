@@ -173,6 +173,33 @@ def missing_profile_fields(content: ResumeContent) -> List[str]:
     return missing
 
 
+def missing_for_prepare(content: Optional[ResumeContent]) -> List[str]:
+    """Items a candidate must have before Compass prepares anything (name, email, education, skills)."""
+    if content is None:
+        return ["name", "email", "education", "skills"]
+    missing: List[str] = []
+    if not (content.full_name or "").strip():
+        missing.append("name")
+    if "@" not in (content.email or ""):
+        missing.append("email")
+    if not content.education:
+        missing.append("education")
+    if not content.skills:
+        missing.append("skills")
+    return missing
+
+
+def incomplete_profile_message(missing: List[str]) -> str:
+    """Names only the missing items, e.g. "Add your education in My resume."."""
+    if len(missing) == 4 or not missing:
+        return "Upload your resume first so Compass has your name, email, education and skills."
+    if len(missing) == 1:
+        items = missing[0]
+    else:
+        items = ", ".join(missing[:-1]) + " and " + missing[-1]
+    return f"Add your {items} in My resume."
+
+
 # ---------------------------------------------------------------------------
 # Timeline task
 # ---------------------------------------------------------------------------
@@ -284,6 +311,20 @@ async def prepare_application_for_user(
     opp = await radar_memory.get_opportunity_by_id(opportunity_id, user_id)
     if not opp:
         raise HTTPException(status_code=404, detail="Opportunity not found")
+
+    # Block before creating anything, the same way "Prepare my top 3" does. An application that already
+    # has a resume, or has moved past review (e.g. submitted), is only reopened, so it is not blocked.
+    existing_app = await get_career_application_by_opportunity(user_id, opportunity_id)
+    needs_gate = existing_app is None or (not existing_app.resume_id and existing_app.status in _PRE_REVIEW)
+    existing_master = await get_master_resume(user_id)
+    if existing_master:
+        candidate_content = existing_master.content
+    else:
+        seed = await radar_memory.get_user_opportunity_profile(user_id) or UserOpportunityProfileIn()
+        candidate_content = master_factory(seed)
+    missing = missing_for_prepare(candidate_content) if needs_gate else []
+    if missing:
+        raise HTTPException(status_code=422, detail=incomplete_profile_message(missing))
 
     details = await _load_listing_details(opp)
     if details.get("fetched"):
@@ -442,10 +483,11 @@ async def prepare_top_matches(user_id: str, master_factory: MasterFactory, limit
 
     master = await get_master_resume(user_id)
     c = master.content if master else None
-    if not c or not (c.full_name or "").strip() or "@" not in (c.email or "") or not c.education or not c.skills:
+    missing = missing_for_prepare(c)
+    if missing:
         return {
             "status": "incomplete_profile",
-            "message": "Upload your resume first so Compass has your name, email, education and skills.",
+            "message": incomplete_profile_message(missing),
             "prepared_count": 0,
             "drafts": [],
         }

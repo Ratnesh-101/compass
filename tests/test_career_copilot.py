@@ -746,7 +746,17 @@ async def test_career_api_cover_letter_and_upload_endpoints():
         assert "Adobe" in draft_data["company_name"]
         assert len(draft_data["content"]) > 50
 
-        # 4. Attach cover letter to application
+        # 4. Attach cover letter to application (prepare needs a complete profile first)
+        master_res = await client.put(
+            "/api/career/resumes/master",
+            json={
+                "full_name": "Priya Sharma",
+                "email": "priya@example.com",
+                "skills": ["Python", "React", "Docker"],
+                "education": [{"institution": "Test University", "degree": "B.Tech", "end_year": 2027}],
+            },
+        )
+        assert master_res.status_code == 200
         prep_res = await client.post(f"/api/career/applications/{opp_id}")
         assert prep_res.status_code == 200
         app_id = prep_res.json()["id"]

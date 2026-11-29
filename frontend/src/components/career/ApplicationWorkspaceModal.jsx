@@ -232,6 +232,8 @@ export default function ApplicationWorkspaceModal({
   const [savingLetter, setSavingLetter] = useState(false)
   const [savingStatus, setSavingStatus] = useState(false)
   const [error, setError] = useState(null)
+  // Prepare was blocked because the profile is missing items (HTTP 422): offer the way to fix it.
+  const [needsProfile, setNeedsProfile] = useState(false)
   const [notification, setNotification] = useState(null)
   const [exportingDocx, setExportingDocx] = useState(false)
   const [exportingPrint, setExportingPrint] = useState(false)
@@ -471,6 +473,7 @@ export default function ApplicationWorkspaceModal({
     setLoading(true)
     setError(null)
     setWorkspaceError(null)
+    setNeedsProfile(false)
     try {
       const app = await prepareApplication(opportunity.id)
       setApplication(app)
@@ -515,6 +518,7 @@ export default function ApplicationWorkspaceModal({
       const message = err.message || 'Failed to prepare application workspace.'
       setError(message)
       setWorkspaceError(message)
+      setNeedsProfile(err.status === 422)
     } finally {
       setLoading(false)
     }
@@ -1119,7 +1123,17 @@ export default function ApplicationWorkspaceModal({
               fontSize: '13px',
             }}
           >
-            <strong>Error:</strong> {error}
+            <strong>{needsProfile ? 'Cannot prepare yet:' : 'Error:'}</strong> {error}
+            {needsProfile && (onNavigateToResumeStudio || onOpenProfile) && (
+              <button
+                type="button"
+                onClick={handleFixInProfile}
+                className="career-touch-btn"
+                style={{ marginLeft: '10px', background: 'none', border: 'none', color: '#991b1b', textDecoration: 'underline', fontWeight: 600, cursor: 'pointer', fontSize: '13px' }}
+              >
+                Open My resume
+              </button>
+            )}
           </div>
         )}
 

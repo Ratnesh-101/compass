@@ -366,7 +366,7 @@ export async function prepareApplication(opportunityId) {
     headers: getJsonHeaders(),
     credentials: 'include',
   })
-  if (!res.ok) throw new Error(`Failed to prepare application: ${res.statusText}`)
+  if (!res.ok) throw await errorFromResponse(res, 'Failed to prepare application')
   return res.json()
 }
 

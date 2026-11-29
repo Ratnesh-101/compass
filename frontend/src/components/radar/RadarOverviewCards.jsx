@@ -101,6 +101,19 @@ export default function RadarOverviewCards({
         </div>
       )}
 
+      {hasProfile && goToResumeStudio && !(hasIncompleteProfile && banner.missingGradYear) && (
+        <div data-testid="radar-manage-resume-link" style={{ fontSize: '12px' }}>
+          <button
+            type="button"
+            onClick={goToResumeStudio}
+            className="career-touch-btn"
+            style={{ background: 'none', border: 'none', padding: 0, color: 'var(--text-secondary)', textDecoration: 'underline', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+          >
+            Manage in My resume
+          </button>
+        </div>
+      )}
+
       {shouldShowNoDeadlineNote(opportunities) && (
         <div
           data-testid="radar-no-deadline-note"

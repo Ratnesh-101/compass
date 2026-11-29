@@ -79,13 +79,12 @@ async def test_prepare_seeds_master_email_and_surfaces_missing_name(client: Asyn
 
     resp = await client.post("/api/career/applications/prepare", headers=headers, params={"opportunity_id": opp_id})
 
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["resume"]["content"]["email"] == headers["x-user-id"]
-    assert body["resume"]["content"]["full_name"] == ""  # never invented
-    assert body["resume"]["validation_status"] == "VALIDATION_FAILED"
-    assert "Full name" in body["missing_fields"]
-    assert body["status"] == "RESUME_VALIDATION_FAILED"  # not READY_FOR_REVIEW
+    # The seeded master has the sign-in email but no name, education or skills, so prepare is blocked
+    # before anything is created, and the message names only what is missing.
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "Add your name, education and skills in My resume."
+    apps = (await client.get("/api/career/applications", headers=headers)).json()
+    assert apps == [] or all(a.get("opportunity_id") != opp_id for a in apps)
 
 
 @pytest.mark.asyncio
@@ -206,7 +205,9 @@ async def test_kit_export_block_uses_the_applications_own_resume(client: AsyncCl
     resp = await client.post("/api/guest/session")
     headers = {"x-guest-token": resp.json()["guest_token"]}
     opp_id = await _new_opp()
-    prep = await client.post("/api/career/applications/prepare", headers=headers, params={"opportunity_id": opp_id})
+    # An application prepared before the profile gate existed (legacy data).
+    with patch("backend.services.career_flow.missing_for_prepare", return_value=[]):
+        prep = await client.post("/api/career/applications/prepare", headers=headers, params={"opportunity_id": opp_id})
     app_id = prep.json()["id"]
     assert (await client.put("/api/career/resumes/master", headers=headers, json=VALID_MASTER)).status_code == 200
 
@@ -244,7 +245,9 @@ async def test_batch_approve_rejects_unready_applications(client: AsyncClient):
 async def test_batch_approve_rejects_resume_that_failed_validation(client: AsyncClient):
     headers = _user_headers()  # first master has no name, so the tailored resume fails validation
     opp_id = await _new_opp()
-    await client.post("/api/career/applications/prepare", headers=headers, params={"opportunity_id": opp_id})
+    # An application prepared before the profile gate existed (legacy data).
+    with patch("backend.services.career_flow.missing_for_prepare", return_value=[]):
+        await client.post("/api/career/applications/prepare", headers=headers, params={"opportunity_id": opp_id})
     batch = (await client.post("/api/career/batches/prepare", headers=headers, json={"opportunity_ids": [opp_id]})).json()
 
     resp = await client.post(

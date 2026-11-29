@@ -39,7 +39,7 @@ function Section({ section, title, hint, onAdd, addLabel, children, sectionRef, 
       <legend style={{ fontSize: '14px', fontWeight: 800, color: 'var(--text-primary)', padding: '0 6px' }}>{title}</legend>
       {hint && <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{hint}</div>}
       {children}
-      {onAdd && <div><button type="button" onClick={onAdd} style={btnStyle}>{addLabel}</button></div>}
+      {onAdd && <div><button type="button" onClick={onAdd} className="career-touch-btn" style={btnStyle}>{addLabel}</button></div>}
     </fieldset>
   )
 }

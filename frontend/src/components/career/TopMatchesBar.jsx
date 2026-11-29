@@ -104,6 +104,7 @@ export default function TopMatchesBar({ hasProfile, hasMatches, onPrepared, onSh
       <button
         type="button"
         onClick={handleClick}
+        className="career-touch-btn"
         disabled={busy || !hasProfile}
         title={hasProfile ? 'Prepare applications for your three best matches' : 'Upload your resume first'}
         style={{ ...primaryButton, opacity: busy || !hasProfile ? 0.6 : 1, cursor: busy || !hasProfile ? 'not-allowed' : 'pointer' }}

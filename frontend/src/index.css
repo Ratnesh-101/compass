@@ -2243,6 +2243,29 @@ textarea {
 }
 
 /* ==========================================================================
+   Career Copilot: touch targets and export row
+   ========================================================================== */
+.career-nowrap-btn {
+  white-space: nowrap;
+}
+
+.career-export-row {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 480px) {
+  .career-touch-btn {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+  .career-touch-star {
+    min-width: 44px;
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+}
+
+/* ==========================================================================
    Career Copilot: Unified Tab Bar & Tabs (Issue 2)
    ========================================================================== */
 .unified-tablist-container {

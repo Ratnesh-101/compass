@@ -496,14 +496,12 @@ def generate_resume_html(
 
     {f'<h2>Summary</h2><p>{html.escape(c.summary)}</p>' if c.summary else ''}
 
-    <h2>Education</h2>
-    {edu_items or '<p>None specified</p>'}
+    {f'<h2>Education</h2>{edu_items}' if edu_items else ''}
 
     <h2>Technical Skills</h2>
     <p>{skills_html}</p>
 
-    <h2>Projects</h2>
-    {proj_items or '<p>None specified</p>'}
+    {f'<h2>Projects</h2>{proj_items}' if proj_items else ''}
 
     {f'<h2>Experience</h2>{exp_items}' if exp_items else ''}
 

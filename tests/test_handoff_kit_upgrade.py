@@ -97,7 +97,7 @@ def test_gap_analysis_deterministic_and_honest():
 
     # Overlap estimate: 2 matched out of 4 required = 50.0%
     assert report.skill_overlap_estimate == 50.0
-    assert "Skill overlap estimate: 50.0%" in report.summary_verdict
+    assert "Skill overlap estimate: 50%" in report.summary_verdict
     # Never promise outcomes or call it "Perfect Match"
     assert "Perfect Match" not in report.summary_verdict
     assert "guaranteed" not in report.summary_verdict.lower()
