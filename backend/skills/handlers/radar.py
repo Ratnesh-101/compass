@@ -14,6 +14,7 @@ from backend.memory.radar import get_user_opportunity_profile
 from backend.models_radar import EligibilityClassification, OpportunityOut, OpportunityStatus
 from backend.services.radar_freshness import is_fresh_open, verification_age_days
 from backend.services.radar_prediction import estimate_recruitment_cycle
+from backend.services.radar_quality import NON_TECH_ROLE_RE
 from backend.skills.registry import register_skill
 
 logger = logging.getLogger("compass.skills.radar")
@@ -198,10 +199,7 @@ _INTEREST_QUERY_RE = {
     "devops": re.compile(r"\b(?:devops|sre|cloud)\b", re.IGNORECASE),
     "research": re.compile(r"\bresearch\b", re.IGNORECASE),
 }
-_NON_TECH_RE = re.compile(
-    r"\b(?:hr|human resources|talent acquisition|payroll|recruiter|recruiting|recruitment|sales|finance|content|design|marketing)\b",
-    re.IGNORECASE,
-)
+_NON_TECH_RE = NON_TECH_ROLE_RE
 _ENGINEERING_RE = re.compile(r"\b(?:engineer|engineering|developer|software|sde|swe|research|scientist)\b", re.IGNORECASE)
 MIN_RELEVANT = 3
 _CATEGORY_TO_INTEREST = {"ai_ml": "ai_ml", "backend": "backend", "data": "data", "research": "research", "cloud": "devops"}

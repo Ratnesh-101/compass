@@ -50,6 +50,7 @@ from backend.services.radar_inventory import get_source_inventory
 from backend.services.radar_jd import fetch_and_store_listing_details
 from backend.services.radar_prediction import estimate_recruitment_cycle
 from backend.services.radar_quality import (
+    count_eligible_matches,
     dedupe_opportunities,
     profile_country_of,
     recommendation_rank_key,
@@ -281,9 +282,9 @@ async def get_radar_analytics_endpoint(request: Request, india_only: bool = Quer
         # but compute strong_matches_count personalized to the user's recommended list.
         profile = await get_user_opportunity_profile(user_id)
         shown = await recommended_for_user(user_id, profile, india_only=india_only)
-        stats_dict["strong_matches_count"] = sum(
-            1 for o in shown if o.eligibility_classification == EligibilityClassification.ELIGIBLE
-        )
+        opened = await list_open_opportunities(user_id, india_only=india_only, limit=None, profile=profile)
+        # Count by id across the Recommended list and the Open Now list: an eligible card is counted once.
+        stats_dict["strong_matches_count"] = count_eligible_matches(shown, opened)
     except Exception:
         logger.warning("Could not align radar counters with the recommendation list", exc_info=True)
     return OpportunityOverviewStats(**stats_dict)

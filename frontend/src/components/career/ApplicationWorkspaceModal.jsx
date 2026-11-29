@@ -1981,11 +1981,12 @@ export default function ApplicationWorkspaceModal({
                       </div>
                     )}
 
-                    <div style={{ marginTop: '14px', fontSize: '12px', color: 'var(--text-muted)', lineHeight: 1.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ marginTop: '14px', fontSize: '12px', color: 'var(--text-muted)', lineHeight: 1.5, display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span>Match is checked against your saved resume.</span>
                       <button
                         type="button"
                         onClick={() => setActiveTab('job_analysis')}
+                        className="career-touch-btn career-nowrap-btn"
                         style={{
                           padding: '4px 10px',
                           borderRadius: '6px',
@@ -2081,7 +2082,7 @@ export default function ApplicationWorkspaceModal({
 
                   {/* Missing Critical Skills Alert */}
                   {jobAnalysis?.missing_critical_skills && jobAnalysis.missing_critical_skills.length > 0 && (
-                      <div style={{ padding: '12px 16px', borderRadius: '8px', background: '#fef2f2', border: '1px solid #fecaca', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                      <div style={{ padding: '12px 16px', borderRadius: '8px', background: '#fef2f2', border: '1px solid #fecaca', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '13px', color: '#991b1b', lineHeight: 1.4 }}>
                           <span style={{ fontSize: '18px' }}>⚠️</span>
                           <div>
@@ -2092,6 +2093,7 @@ export default function ApplicationWorkspaceModal({
                         <button
                           type="button"
                           onClick={handleFixInProfile}
+                          className="career-touch-btn career-nowrap-btn"
                           style={{
                             background: 'transparent',
                             border: 'none',
@@ -2117,13 +2119,14 @@ export default function ApplicationWorkspaceModal({
                       border: '1px solid var(--border)',
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                       <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)' }}>
                         Detailed Job Description (Editable for custom postings)
                       </span>
                       <button
                         type="button"
                         onClick={() => loadJobAnalysisData(customJobDesc)}
+                        className="career-touch-btn career-nowrap-btn"
                         disabled={loadingAnalysis}
                         style={{
                           padding: '5px 12px',
@@ -2295,6 +2298,7 @@ export default function ApplicationWorkspaceModal({
                             type="button"
                             disabled={exportingDocx}
                             onClick={handleExportDocx}
+                            className="career-touch-btn career-nowrap-btn"
                             style={{
                               padding: '7px 14px',
                               borderRadius: '8px',

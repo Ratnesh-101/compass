@@ -325,6 +325,46 @@ def _profile_skill_index(skills: tuple) -> Dict[str, str]:
     return build_skill_index([s for s in skills if isinstance(s, str)])
 
 
+# Same list the chat internship scoring uses (backend/skills/handlers/radar.py imports it from here).
+NON_TECH_ROLE_RE = re.compile(
+    r"\b(?:hr|human resources|talent acquisition|payroll|recruiter|recruiting|recruitment|sales|finance|content|design|marketing)\b",
+    re.IGNORECASE,
+)
+_TECH_DEGREE_RE = re.compile(
+    r"\b(?:cse|cs|computer|information technology|it|software|ece|electronics|data science|ai|artificial intelligence)\b",
+    re.IGNORECASE,
+)
+_ENGINEERING_TITLE_WORDS = ("engineer", "developer", "software", "sde", "swe", "devops", "scientist")
+
+
+def is_technical_profile(profile) -> bool:
+    """A candidate with saved skills or a computing/electronics degree wants technical roles first."""
+    if not profile:
+        return False
+    if profile.skills:
+        return True
+    degree = f"{profile.degree or ''} {getattr(profile, 'degree_specialization', None) or ''}"
+    return bool(_TECH_DEGREE_RE.search(degree))
+
+
+def is_non_technical_role(role_title: str) -> bool:
+    """HR, payroll, talent acquisition, sales, finance and similar titles (engineering words win)."""
+    title = role_title or ""
+    if any(w in title.lower() for w in _ENGINEERING_TITLE_WORDS):
+        return False
+    return bool(NON_TECH_ROLE_RE.search(title)) or _is_non_engineering_role(title)
+
+
+def count_eligible_matches(*lists: Iterable[OpportunityOut]) -> int:
+    """Distinct listings (by id) across the lists whose classification is ELIGIBLE for the profile."""
+    seen: Dict[int, bool] = {}
+    for items in lists:
+        for o in items:
+            if o.eligibility_classification == EligibilityClassification.ELIGIBLE:
+                seen[o.id] = True
+    return len(seen)
+
+
 def recommendation_rank_key(o: OpportunityOut, profile, profile_country: str) -> tuple:
     """Sort key for recommendations. Lower sorts first.
 
@@ -360,11 +400,12 @@ def recommendation_rank_key(o: OpportunityOut, profile, profile_country: str) ->
         req_s = {s.strip().lower() for s in o.requirements.required_skills if s.strip()}
         skill_bonus = -sum(1 for r in req_s if skill_in_index(r, index))
 
-    # A candidate with saved (technical) skills sees non-engineering roles (video editor, communications...)
-    # after the rest, unless their own role preference names it.
+    # A technical candidate (saved skills or a computing degree) sees HR, payroll, talent acquisition and other
+    # non-engineering roles after the rest, unless their own role preference names it. This outranks eligibility
+    # so an ELIGIBLE payroll trainee never sits above a technical role.
     fit_weight = 0
-    if profile and profile.skills and role_bonus == 0 and _is_non_engineering_role(o.role_title or ""):
+    if role_bonus == 0 and is_technical_profile(profile) and is_non_technical_role(o.role_title or ""):
         fit_weight = 1
 
     deadline_weight = o.confirmed_close_date.toordinal() if o.confirmed_close_date else 9999999
-    return (country_rank(o, profile_country), status_weight, eligibility_weight, fit_weight, role_bonus, skill_bonus, deadline_weight)
+    return (country_rank(o, profile_country), fit_weight, status_weight, eligibility_weight, role_bonus, skill_bonus, deadline_weight)
