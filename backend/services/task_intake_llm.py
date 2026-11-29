@@ -16,7 +16,8 @@ from typing import Any, List, Literal, Optional
 
 from pydantic import BaseModel, Field, ValidationError
 
-from backend.services.task_context import enrich_title, infer_domain
+from backend.services.task_context import enrich_title, find_context
+from backend.services.task_labels import resolve_domain, resolve_priority
 from backend.services.task_intake_parse import (
     MAX_ITEMS,
     _DATE_WORDS,
@@ -117,13 +118,13 @@ def _to_items(drafts: List[TaskDraft], message: str) -> List[IntakeItem]:
                     title = re.sub(r"\s+", " ", title).strip()
 
         # Honour parenthesised category per item and keep categories strictly separate
-        if paren_domain:
-            domain = paren_domain
-        elif "domain" in d.model_fields_set and (d.domain != "general" or "general" in lowered):
-            domain = d.domain
-        else:
-            domain = infer_domain(d.domain, message)
-        priority = paren_priority or d.priority
+        # Labels are deterministic: an explicit per-item label wins, then keyword rules, then the model's guess.
+        scope = f"{message} {raw_title}" if len(drafts) == 1 else f"{raw_title} {due_text}"
+        model_domain = d.domain if "domain" in d.model_fields_set else None
+        if find_context(message) and model_domain in (None, "general"):
+            model_domain = "coursework"  # "... for my data structures exam": the stated context is class work
+        domain = resolve_domain(scope, model_domain, explicit=paren_domain)
+        priority = resolve_priority(scope, explicit=paren_priority)
 
         title = enrich_title(title, message)
         items.append(IntakeItem(title, domain, priority, d.duration_minutes, due_text, notes=notes))

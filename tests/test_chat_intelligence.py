@@ -72,7 +72,7 @@ async def test_prose_extraction_returns_validated_items_with_a_forced_bounded_ca
     client = _client(_tool_response(GOOD))
     items = await extract_prose_tasks(client, "router-model", PROSE)
     assert [(i.title, i.domain, i.priority, i.due_text) for i in items] == [
-        ("Finish the lab report", "coursework", "high", "Friday"),
+        ("Finish the lab report", "coursework", "medium", "Friday"),
         ("Call mom", "general", "medium", "tomorrow"),
         ("Buy milk", "general", "medium", ""),
     ]

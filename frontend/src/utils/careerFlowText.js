@@ -55,6 +55,8 @@ export function formatDegreeWithField(degree, field) {
   return norm(deg).includes(norm(fld)) ? deg : `${deg} in ${fld}`
 }
 
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
 /** Short "what we read" lines for the resume the student just uploaded. Nothing is invented. */
 export function summarizeResumeImport(content) {
   const c = content || {}
@@ -64,7 +66,13 @@ export function summarizeResumeImport(content) {
   if (name || email) lines.push([name, email].filter(Boolean).join(' · '))
   const edu = Array.isArray(c.education) ? c.education[0] : null
   if (edu) {
-    const years = edu.start_year || edu.end_year ? ` (${[edu.start_year, edu.end_year].filter(Boolean).join('-')})` : ''
+    const month = Number(c.evidence_notes?.grad_month_1)
+    const monthName = Number.isInteger(month) && month >= 1 && month <= 12 ? MONTH_NAMES[month - 1] : ''
+    let years = ''
+    if (edu.start_year || edu.end_year) {
+      const endText = edu.end_year ? `${monthName ? `${monthName} ` : ''}${edu.end_year}` : ''
+      years = ` (${[edu.start_year, endText].filter(Boolean).join(monthName ? ' - ' : '-')})`
+    }
     const study = formatDegreeWithField(edu.degree, edu.field_of_study)
     const text = [study, edu.institution].filter(Boolean).join(', ')
     if (text) lines.push(`${text}${years}`)

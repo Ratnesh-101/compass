@@ -964,6 +964,12 @@ def derive_profile_from_master_resume(content: Any) -> Optional[UserOpportunityP
     from backend.services.career_profile_derive import resume_facts
 
     stated_month = resume_facts(content).get("grad_month")
+    if isinstance(degree, str):
+        from backend.services.education_normalize import split_degree_and_branch
+
+        degree, specialization = split_degree_and_branch(degree, specialization if isinstance(specialization, str) else None)
+    # No month is invented: June is assumed only when a graduation year is known and no month is stated.
+    grad_month = stated_month or (6 if grad_year else None)
 
     try:
         return UserOpportunityProfileIn(
@@ -971,7 +977,7 @@ def derive_profile_from_master_resume(content: Any) -> Optional[UserOpportunityP
             degree_specialization=specialization,
             university=university,
             academic_year=None,
-            grad_month=stated_month or 6,
+            grad_month=grad_month,
             grad_year=grad_year,
             cgpa=cgpa,
             cgpa_scale=parsed_scale if cgpa is not None else 10.0,
@@ -986,6 +992,7 @@ def derive_profile_from_master_resume(content: Any) -> Optional[UserOpportunityP
             degree=degree if isinstance(degree, str) else None,
             degree_specialization=specialization if isinstance(specialization, str) else None,
             university=university if isinstance(university, str) else None,
+            grad_month=None,
             country_of_study=country,
             country_of_residence=country,
             skills=[s for s in skills if isinstance(s, str)],
@@ -1011,6 +1018,8 @@ async def sync_candidate_profile_from_master(user_id: str, content: Any) -> None
             existing.degree_specialization = derived.degree_specialization
         if derived.grad_year:
             existing.grad_year = derived.grad_year
+        if derived.grad_month and existing.grad_month is None:
+            existing.grad_month = derived.grad_month
         if derived.skills:
             existing.skills = derived.skills
         if derived.cgpa is not None:

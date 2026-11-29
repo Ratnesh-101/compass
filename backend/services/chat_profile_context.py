@@ -17,7 +17,9 @@ def format_candidate_profile(profile: Any, full_name: str = "") -> str:
     parts: List[str] = []
     if full_name:
         parts.append(f"Name: {full_name}")
-    degree = " ".join(x for x in (getattr(profile, "degree", None), getattr(profile, "degree_specialization", None)) if x)
+    from backend.services.radar_profile_parse import format_degree
+
+    degree = format_degree(getattr(profile, "degree", None), getattr(profile, "degree_specialization", None))
     if degree:
         parts.append(f"Degree: {degree}")
     if getattr(profile, "university", None):

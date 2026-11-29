@@ -17,6 +17,7 @@ from typing import Any, Dict, Optional
 from backend.memory import conversations, structured
 from backend.memory.chat_pending import resolve_chat_pending_action
 from backend.services.user_timezone import display_zone_name
+from backend.services.task_labels import relabel_single
 from backend.services.task_intake_parse import (
     MAX_ITEMS,
     IntakeItem,
@@ -162,7 +163,7 @@ async def handle_intake_preview(*, message: str, conv_id: str, owner_identity: s
     tz_name = request_timezone.get() or "UTC"
     det_items, unparsed = parse_clauses(message)
     table = None if items else parse_task_list(message)
-    parsed = ParsedIntake(tuple(IntakeItem(**d) for d in items), len(items), ()) if items else table
+    parsed = ParsedIntake(tuple(IntakeItem(**relabel_single(d, message)) for d in items), len(items), ()) if items else table
     if parsed is None and not items and not (len(det_items) >= 2 and not unparsed):
         from backend.services import task_intake_llm
 
