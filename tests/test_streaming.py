@@ -300,7 +300,7 @@ async def test_streaming_replace_event_on_tool_switch(client: AsyncClient, monke
     )
 
     events = []
-    payload = {"message": "Plan my schedule for tomorrow"}
+    payload = {"message": "Rework my timetable for tomorrow"}
     async with client.stream("POST", "/api/chat/stream", json=payload, headers=signed_guest_headers, timeout=15.0) as resp:
         assert resp.status_code == 200
         async for line in resp.aiter_lines():
