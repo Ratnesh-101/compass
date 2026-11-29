@@ -73,4 +73,4 @@ def test_sentence_drafts_keep_area_through_item_conversion():
     ]
     items = _to_items(drafts, SENTENCE)
     assert [i.domain for i in items] == ["general", "coursework"], items
-    assert items[1].priority == "high", items
+    assert items[1].priority == "medium", items  # the model's "high" is ignored: no urgency word was written

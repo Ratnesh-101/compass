@@ -277,14 +277,18 @@ def resume_facts(content: Any, today: Optional[date] = None) -> Dict[str, Any]:
     project_text = " ".join(
         f"{_get(p, 'title', '')} {_get(p, 'description', '')}" for p in (_get(content, "projects", []) or [])
     )
+    from backend.services.education_normalize import split_degree_and_branch
+
+    level, branch = split_degree_and_branch(_get(edu, "degree") if edu is not None else None,
+                                            _get(edu, "field_of_study") if edu is not None else None)
     return {
         "academic_year": academic_year,
         "academic_year_source": "stated" if stated else ("computed" if academic_year else None),
         "grad_year": grad_year,
         "grad_month": grad_month,
-        "degree": (_get(edu, "degree") or "").strip() if edu is not None else "",
+        "degree": level or "",
         "university": (_get(edu, "institution") or "").strip() if edu is not None else "",
-        "specialization": (_get(edu, "field_of_study") or "").strip() if edu is not None else "",
+        "specialization": branch or "",
         "country": infer_country(_get(content, "location"), _get(content, "phone")),
         "tracks": derive_tracks(skills, project_text),
     }

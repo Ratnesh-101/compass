@@ -43,7 +43,8 @@ def test_degree_and_may_graduation_reach_the_profile(name):
     facts = resume_facts(content)
     assert facts["grad_month"] == 5 and facts["grad_year"] == 2028
     profile = derive_profile_from_master_resume(content)
-    assert profile.degree == DEG
+    assert profile.degree == "B.Tech"
+    assert profile.degree_specialization == "Computer Science and Engineering"
     assert profile.university.startswith(INST)
     assert profile.grad_month == 5 and profile.grad_year == 2028
 
