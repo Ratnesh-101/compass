@@ -172,6 +172,9 @@ def _parse_row_to_opportunity(row: Dict[str, Any], sources: List[Dict[str, Any]]
         application_date=row.get("application_date"),
         personal_deadline=row.get("personal_deadline"),
         private_notes=row.get("private_notes"),
+        career_application_id=row.get("career_application_id"),
+        career_application_status=row.get("career_application_status"),
+        career_application_opportunity_id=row.get("career_application_opportunity_id"),
     )
 
 
@@ -730,12 +733,15 @@ async def get_all_opportunities(
     SELECT o.*,
            uo.is_saved, uo.is_dismissed, uo.application_status, uo.application_date,
            uo.personal_deadline, uo.private_notes,
+           ca.id AS career_application_id, ca.status AS career_application_status,
+           ca.opportunity_id AS career_application_opportunity_id,
            r.eligible_degree_types, r.eligible_academic_years, r.eligible_graduation_years,
            r.eligible_countries, r.work_auth_required, r.sponsorship_available, r.required_skills,
            r.preferred_skills, r.gpa_scale, r.no_active_backlogs, r.has_conflicting_requirements,
            r.min_gpa, r.other_mandatory_requirements, r.unknown_requirements
     FROM opportunities o
     LEFT JOIN user_opportunities uo ON o.id = uo.opportunity_id AND uo.user_id = $1
+    LEFT JOIN career_applications ca ON o.id = ca.opportunity_id AND ca.user_id = $1
     LEFT JOIN opportunity_requirements r ON o.id = r.opportunity_id
     WHERE {where_sql}
     ORDER BY
@@ -793,12 +799,15 @@ async def get_opportunity_by_id(opportunity_id: int, user_id: Optional[str] = No
     SELECT o.*,
            uo.is_saved, uo.is_dismissed, uo.application_status, uo.application_date,
            uo.personal_deadline, uo.private_notes,
+           ca.id AS career_application_id, ca.status AS career_application_status,
+           ca.opportunity_id AS career_application_opportunity_id,
            r.eligible_degree_types, r.eligible_academic_years, r.eligible_graduation_years,
            r.eligible_countries, r.work_auth_required, r.sponsorship_available, r.required_skills,
            r.preferred_skills, r.gpa_scale, r.no_active_backlogs, r.has_conflicting_requirements,
            r.min_gpa, r.other_mandatory_requirements, r.unknown_requirements
     FROM opportunities o
     LEFT JOIN user_opportunities uo ON o.id = uo.opportunity_id AND uo.user_id = $2
+    LEFT JOIN career_applications ca ON o.id = ca.opportunity_id AND ca.user_id = $2
     LEFT JOIN opportunity_requirements r ON o.id = r.opportunity_id
     WHERE o.id = $1
     """

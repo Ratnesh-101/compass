@@ -175,7 +175,7 @@ export default function ChatHistoryDrawer({
               padding: '9px 14px',
               borderRadius: 'var(--radius-btn, 6px)',
               background: 'var(--brand)',
-              color: 'var(--accent-text, #1b1a17)fff',
+              color: 'var(--accent-text, #1b1a17)',
               border: 'none',
               fontSize: '12.5px',
               fontWeight: '700',

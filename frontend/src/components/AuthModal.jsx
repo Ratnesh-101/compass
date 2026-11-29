@@ -377,7 +377,7 @@ export default function AuthModal({ isOpen, onClose, currentUser, onUserChanged 
                       padding: '8px 16px',
                       borderRadius: '8px',
                       background: 'var(--primary)',
-                      color: '#ffffff',
+                      color: 'var(--accent-text, #1b1a17)',
                       border: 'none',
                       fontSize: '13px',
                       fontWeight: '700',

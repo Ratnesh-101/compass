@@ -204,7 +204,7 @@ async def _handle_message_core(
         from backend.skills.registry import SKILL_REGISTRY
         allowed_tools = frozenset(SKILL_REGISTRY.keys()) | {
             "add_task", "undo", "agent",
-            "pending_action_confirm", "pending_action_cancel", "chat_delete_task", "chat_task_action",
+            "pending_action_confirm", "pending_action_cancel", "chat_delete_task", "chat_task_action", "account_guard",
         }
         import inspect
         sig = inspect.signature(route_message)
@@ -290,12 +290,23 @@ async def _handle_message_core(
 
     owner_identity = effective_user_id or "default_user"
 
+    # 2a0. Skill Execution: account_guard (account deletion is Settings-only; offers the safe bulk-complete)
+    if skill_name == "account_guard":
+        from backend.services.chat_account_guard import handle_account_guard
+        return await handle_account_guard(
+            args=args if isinstance(args, dict) else {}, message=message, conv_id=conv_id,
+            owner_identity=owner_identity, pool=active_pool, persist=persist, start_time=start_time,
+            user_id=user_id, guest_id=guest_id, include_demo=include_demo,
+        )
+
     # 2a. Skill Execution: pending_action_confirm
     if skill_name == "pending_action_confirm":
         from backend.memory.chat_pending import (
             get_active_chat_pending_action,
             resolve_chat_pending_action,
             soft_delete_tasks,
+            pop_expired_chat_pending_action,
+            EXPIRED_NOTICE,
         )
         from backend.router_helpers import ORDINAL_REPLIES
         pool = active_pool or await get_pool()
@@ -303,9 +314,12 @@ async def _handle_message_core(
         deleted: list = []
         needs_reply = ""
         intake_result = None
+        expired_card = None
         if pool:
             async with pool.acquire() as conn:
                 active_action = await get_active_chat_pending_action(conn, owner_identity, conv_id)
+                if not active_action:
+                    expired_card = await pop_expired_chat_pending_action(conn, owner_identity, conv_id)
                 if active_action:
                     act_type = active_action.get("action")
                     if act_type == "add_tasks":
@@ -347,12 +361,19 @@ async def _handle_message_core(
                     elif act_type and "edit_last_task" in act_type:
                         from backend.services.chat_followup_edit import execute_pending_edit_last_task
                         intake_result = await execute_pending_edit_last_task(conn, active_action, owner_identity, message)
+                    elif act_type == "complete_all_tasks":
+                        from backend.services.chat_account_guard import execute_complete_all
+                        intake_result = await execute_complete_all(conn, active_action, owner_identity, message)
 
         if intake_result is not None:
             resp_msg, ret_data, success = intake_result
         elif needs_reply:
             resp_msg = needs_reply
             ret_data = None
+            success = False
+        elif expired_card:
+            resp_msg = EXPIRED_NOTICE
+            ret_data = {"expired": True}
             success = False
         elif active_action and deleted:
             if len(deleted) == 1:
@@ -396,17 +417,23 @@ async def _handle_message_core(
         from backend.memory.chat_pending import (
             get_active_chat_pending_action,
             resolve_chat_pending_action,
+            pop_expired_chat_pending_action,
         )
         pool = active_pool or await get_pool()
         was_pending = False
+        expired_card = None
         if pool:
             async with pool.acquire() as conn:
                 active_action = await get_active_chat_pending_action(conn, owner_identity, conv_id)
                 if active_action:
                     was_pending = True
                     await resolve_chat_pending_action(conn, active_action["id"], "cancelled")
+                else:
+                    expired_card = await pop_expired_chat_pending_action(conn, owner_identity, conv_id)
 
         resp_msg = "Action cancelled. No tasks were modified." if was_pending else "No action was pending."
+        if expired_card:
+            resp_msg = "That confirmation had already expired, so nothing was changed."
         if persist and pool:
             try:
                 async with pool.acquire() as conn:
@@ -437,6 +464,7 @@ async def _handle_message_core(
             list_nearest_active_titles,
         )
         from backend.services.delete_target import parse_delete_target
+        from backend.services.chat_task_actions import strip_id_suffix
         pool = active_pool or await get_pool()
         is_clear = bool(args.get("clear_all")) if isinstance(args, dict) else False
         del_query = (args.get("query") if isinstance(args, dict) else "") or message
@@ -495,7 +523,7 @@ async def _handle_message_core(
                             resp_msg = "I couldn't find an active task with that name."
                             if nearest:
                                 resp_msg += " Your active tasks:\n" + "\n".join(
-                                    f"{i}. '{t['title']}' (ID: {t['id']})" for i, t in enumerate(nearest, 1)
+                                    f"{i}. '{strip_id_suffix(t['title'])}'" for i, t in enumerate(nearest, 1)
                                 )
                             ret_data = {"count": 0, "nearest": nearest}
                     elif len(matches) == 1:
@@ -510,7 +538,7 @@ async def _handle_message_core(
                             conversation_id=conv_id,
                             expires_minutes=5,
                         )
-                        resp_msg = f"Are you sure you want to delete task '{target['title']}' (ID: {target['id']})? Please confirm to proceed or click Cancel."
+                        resp_msg = f"Are you sure you want to delete task '{strip_id_suffix(target['title'])}'? Please confirm to proceed or click Cancel."
                         ret_data = {"pending_action": pending, "task": target}
                     else:
                         total = len(matches)
@@ -531,7 +559,7 @@ async def _handle_message_core(
                         else:
                             lines = [f"Found {total} tasks matching '{specific_query}':"]
                         for i, m in enumerate(matches, 1):
-                            lines.append(f"{i}. '{m['title']}' (ID: {m['id']})")
+                            lines.append(f"{i}. '{strip_id_suffix(m['title'])}'")
                         if total > len(matches):
                             lines.append(f"Showing the first {len(matches)} of {total}; tell me the task's title to narrow it down.")
                         lines.append("Please reply with the number you want to delete, or click Cancel.")

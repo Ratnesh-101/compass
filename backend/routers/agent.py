@@ -501,24 +501,27 @@ async def get_latest_proactive_briefing(request: Request):
     }
 
 
-@router.post("/trigger-nightly")
+@router.post("/trigger-nightly", status_code=202)
 async def trigger_nightly_consolidation_endpoint(_token: str = Depends(verify_nightly_or_admin_token)):
-    """Trigger the nightly consolidation job and autonomous proactive briefing run."""
-    from backend.jobs.consolidate import run_consolidation
-    from backend.services import budget_context
+    """Start the nightly consolidation as a background task and return immediately (202).
+
+    Poll GET /api/agent/trigger-nightly/status for progress. For a separate process use
+    ``python -m backend.jobs.nightly`` (see docs/nightly-job.md).
+    """
+    from backend.jobs import nightly
     pool = await get_pool()
-    # Nightly-token callers have no admin identity, so the middleware gave them a per-run
-    # counter; this is system work and must not be run-capped (same as admin callers).
-    id_token = budget_context.bind_identity(
-        budget_context.BudgetIdentity(identity_id="system:nightly", is_admin=True)
-    )
-    counter_token = budget_context._run_counter_var.set(None)
-    try:
-        result = await run_consolidation(dry_run=False, pool=pool)
-    finally:
-        budget_context._run_counter_var.reset(counter_token)
-        budget_context.reset_identity(id_token)
-    return {"status": "ok", "consolidation": result}
+    started = nightly.start_background(pool)
+    return {
+        "status": "accepted" if started else "already_running",
+        "consolidation": nightly.get_status(),
+    }
+
+
+@router.get("/trigger-nightly/status")
+async def nightly_consolidation_status(_token: str = Depends(verify_nightly_or_admin_token)):
+    """Report the state of the last background consolidation started in this process."""
+    from backend.jobs import nightly
+    return {"status": "ok", "consolidation": nightly.get_status()}
 
 
 from backend.services.rate_limiter import enforce_feasibility_guard

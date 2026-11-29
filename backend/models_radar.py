@@ -242,6 +242,10 @@ class OpportunityOut(BaseModel):
     application_date: Optional[date] = None
     personal_deadline: Optional[date] = None
     private_notes: Optional[str] = None
+    # The user's Career application for this listing (None until one is prepared).
+    career_application_id: Optional[int] = None
+    career_application_status: Optional[str] = None
+    career_application_opportunity_id: Optional[int] = None
     eligibility_classification: str = EligibilityClassification.INSUFFICIENT_INFORMATION
     eligibility_explanation: Optional[str] = None
     eligibility_reasons: List[dict] = Field(default_factory=list)

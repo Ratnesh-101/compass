@@ -17,6 +17,7 @@ from fastapi import HTTPException
 
 from backend.memory.db import get_pool
 from backend.services import budget_context
+from backend.services.tavily_messages import TAVILY_LIMIT_MESSAGE
 
 logger = logging.getLogger("compass.budgets")
 
@@ -138,15 +139,11 @@ def _daily_tavily_limit(is_guest: bool) -> int:
 
 
 def _daily_identity_exceeded(is_guest: bool, limit: int) -> HTTPException:
-    identity_label = "guest session" if is_guest else "user account"
     return HTTPException(
         status_code=429,
         detail={
             "code": "tavily_budget_exceeded",
-            "message": (
-                f"Daily Tavily search credit budget of {limit} credits reached for this "
-                f"{identity_label}. Please try again tomorrow."
-            ),
+            "message": TAVILY_LIMIT_MESSAGE,
         },
         headers={"Retry-After": str(_seconds_until_utc_midnight())},
     )

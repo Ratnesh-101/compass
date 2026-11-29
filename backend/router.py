@@ -237,6 +237,9 @@ async def _route_message_inner(
     unsupported = unsupported_capability_reply(message)
     if unsupported:
         return None, None, unsupported
+    from backend.services.chat_account_guard import is_account_deletion_request, wants_bulk_complete
+    if is_account_deletion_request(message):
+        return "account_guard", {"bulk_complete": wants_bulk_complete(message)}, ""
     if is_pending_action_confirm(message):
         return "pending_action_confirm", {"message": message}, ""
     if is_pending_action_cancel(message):

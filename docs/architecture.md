@@ -147,7 +147,7 @@ These are intentionally public to allow judge/evaluator access without pre-confi
 **Protected endpoints** (require `AUTH_TOKEN` Bearer header):
 - `POST /api/agent/confirm` — execute approved mutations
 - `POST /api/agent/undo` — reverse mutations
-- `POST /api/agent/trigger-nightly` — run consolidation job
+- `POST /api/agent/trigger-nightly` — start the consolidation job in the background (202); `GET /api/agent/trigger-nightly/status` reports progress. See `docs/nightly-job.md`
 
 **Important note**: `POST /api/chat` allows task creation without authentication — direct chat commands like `"add a task: ..."` persist to the database unauthenticated. This is an explicit design decision for demo accessibility; a future security hardening pass will add authenticated user namespacing.
 

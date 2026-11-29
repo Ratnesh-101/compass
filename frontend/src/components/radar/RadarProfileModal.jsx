@@ -717,7 +717,7 @@ function RadarProfileModalContent({
                 padding: '10px 20px',
                 borderRadius: '8px',
                 background: 'var(--brand)',
-                color: 'var(--accent-text, #1b1a17)fff',
+                color: 'var(--accent-text, #1b1a17)',
                 border: 'none',
                 fontWeight: 600,
                 fontSize: '13px',

@@ -13,7 +13,9 @@ from backend.services.web_answer import sanitize_md_text
 from backend.skills.handlers import web as web_handlers
 
 FAKE_SECRET = "tvly-SECRET-0123456789"
-BUDGET_MSG = "Could not check online right now (daily online-check limit reached; try again after 05:30 IST)."
+from backend.services.tavily_messages import TAVILY_LIMIT_MESSAGE
+
+BUDGET_MSG = TAVILY_LIMIT_MESSAGE
 UNAVAILABLE_MSG = "Online checking is not available right now."
 
 
@@ -287,3 +289,20 @@ async def test_search_web_title_and_snippet_are_sanitised(monkeypatch):
     assert "`x`" not in text
     assert all(len(c["title"]) <= 120 for c in res["data"]["citations"])
     assert "](http://evil)" not in json.dumps(res["data"]["citations"])
+
+
+def test_limit_message_is_the_agreed_wording():
+    assert TAVILY_LIMIT_MESSAGE == (
+        "Web search has reached its daily limit; it resets at 05:30 IST. "
+        "I can still answer from what I know, but I can't verify live facts right now."
+    )
+
+
+def test_daily_identity_budget_error_uses_shared_message():
+    from backend.services.budgets import _daily_identity_exceeded
+
+    for is_guest in (True, False):
+        exc = _daily_identity_exceeded(is_guest, 25)
+        assert exc.status_code == 429
+        assert exc.detail["code"] == "tavily_budget_exceeded"
+        assert exc.detail["message"] == TAVILY_LIMIT_MESSAGE

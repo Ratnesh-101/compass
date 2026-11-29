@@ -120,7 +120,7 @@ export default function ResumeImportModal({
             disabled={uploadingFile}
             style={{
               background: 'var(--primary, #2563eb)',
-              color: '#ffffff',
+              color: 'var(--accent-text, #1b1a17)',
               border: 'none',
               padding: '10px 22px',
               borderRadius: '10px',
