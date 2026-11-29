@@ -961,6 +961,9 @@ def derive_profile_from_master_resume(content: Any) -> Optional[UserOpportunityP
 
     cgpa, parsed_scale = parse_grade(grade_str)
     country = derive_country(location)
+    from backend.services.career_profile_derive import resume_facts
+
+    stated_month = resume_facts(content).get("grad_month")
 
     try:
         return UserOpportunityProfileIn(
@@ -968,6 +971,7 @@ def derive_profile_from_master_resume(content: Any) -> Optional[UserOpportunityP
             degree_specialization=specialization,
             university=university,
             academic_year=None,
+            grad_month=stated_month or 6,
             grad_year=grad_year,
             cgpa=cgpa,
             cgpa_scale=parsed_scale if cgpa is not None else 10.0,

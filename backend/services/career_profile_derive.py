@@ -266,6 +266,12 @@ def resume_facts(content: Any, today: Optional[date] = None) -> Dict[str, Any]:
         # The parser can miss a year written as "Expected (2028)" or "Class of 2028"; read it from the text.
         start, end = _entry_years(edu, note_text)
     grad_year = int(end) if end and 2024 <= int(end) <= 2035 else None  # the profile accepts only this range
+    grad_month = None
+    if edu is not None and grad_year:
+        idx = next((i for i, e in enumerate(edu_list) if e is edu), 0)
+        raw_month = notes.get(f"grad_month_{idx + 1}") if isinstance(notes, dict) else None
+        if str(raw_month or "").isdigit() and 1 <= int(raw_month) <= 12:
+            grad_month = int(raw_month)
     academic_year = stated or academic_year_from_dates(start, end, today)
     skills = [s for s in (_get(content, "skills", []) or []) if isinstance(s, str)]
     project_text = " ".join(
@@ -275,6 +281,10 @@ def resume_facts(content: Any, today: Optional[date] = None) -> Dict[str, Any]:
         "academic_year": academic_year,
         "academic_year_source": "stated" if stated else ("computed" if academic_year else None),
         "grad_year": grad_year,
+        "grad_month": grad_month,
+        "degree": (_get(edu, "degree") or "").strip() if edu is not None else "",
+        "university": (_get(edu, "institution") or "").strip() if edu is not None else "",
+        "specialization": (_get(edu, "field_of_study") or "").strip() if edu is not None else "",
         "country": infer_country(_get(content, "location"), _get(content, "phone")),
         "tracks": derive_tracks(skills, project_text),
     }
@@ -299,6 +309,13 @@ async def enrich_radar_profile_from_resume(user_id: str, content: Any, today: Op
         if facts["grad_year"] and not profile.grad_year:
             profile.grad_year = facts["grad_year"]
             changed["grad_year"] = facts["grad_year"]
+        if facts.get("grad_month") and profile.grad_month in (None, 6) and profile.grad_month != facts["grad_month"]:
+            profile.grad_month = facts["grad_month"]  # the month the resume states beats the June default
+            changed["grad_month"] = facts["grad_month"]
+        for field, fact in (("degree", "degree"), ("university", "university"), ("degree_specialization", "specialization")):
+            if facts.get(fact) and not getattr(profile, field):
+                setattr(profile, field, facts[fact])
+                changed[field] = facts[fact]
         if facts["academic_year"] and (
             profile.academic_year is None or facts["academic_year_source"] == "stated"
         ):
