@@ -312,6 +312,24 @@ def resolve_template_id(template: Optional[str]) -> str:
     return TEMPLATE_ALIASES.get(norm, "ats_classic")
 
 
+def resume_extra_details(c: ResumeContent) -> List[Tuple[str, str, bool]]:
+    """(label, value, is_url) for Portfolio URL, Work authorization and Notice period, when set.
+
+    The editor stores the portfolio as the first relevant link and the other two as evidence notes.
+    """
+    details: List[Tuple[str, str, bool]] = []
+    links = c.relevant_links or []
+    portfolio = (links[0] or "").strip() if links else ""
+    if portfolio and portfolio != (c.github_or_portfolio or "").strip() and portfolio != (c.linkedin_url or "").strip():
+        details.append(("Portfolio", portfolio, True))
+    notes = c.evidence_notes or {}
+    for key, label in (("work_authorization", "Work authorization"), ("notice_period", "Notice period")):
+        value = str(notes.get(key) or "").strip()
+        if value:
+            details.append((label, value, False))
+    return details
+
+
 def _safe_link(url: Optional[str]) -> str:
     """Validate and sanitize URL to allow only http, https, and mailto schemes."""
     if not url:
@@ -406,6 +424,8 @@ def generate_resume_html(
         contact_parts.append(_safe_link(c.github_or_portfolio))
     if c.linkedin_url:
         contact_parts.append(_safe_link(c.linkedin_url))
+    for label, value, is_url in resume_extra_details(c):
+        contact_parts.append(f"{label}: {_safe_link(value) if is_url else html.escape(value)}")
     contact_html = " | ".join(contact_parts) if contact_parts else "Not provided"
 
     # Template-specific CSS styles
@@ -1507,6 +1527,8 @@ def generate_resume_docx(
         contact_parts.append(c.github_or_portfolio)
     if c.linkedin_url:
         contact_parts.append(c.linkedin_url)
+    for label, value, _is_url in resume_extra_details(c):
+        contact_parts.append(f"{label}: {value}")
 
     contact_p = doc.add_paragraph(" | ".join(contact_parts))
     contact_p.paragraph_format.space_after = Pt(12)

@@ -2,6 +2,7 @@ import React from 'react'
 import { Star, DollarSign, Calendar, ExternalLink, Rocket } from 'lucide-react'
 import { cleanOpportunity } from '../../utils/jobCardCleaner'
 import { formatOpportunityVerifiedAge, needsRecheck } from '../../utils/radarFreshness'
+import { applicationStageText, hasCareerApplication } from '../../utils/radarApplicationLink'
 import { isOpenWorldwide, WORLDWIDE_CHIP_LABEL, WORLDWIDE_DETAIL_LINE } from './radarDisplay'
 
 export default function RadarOpportunityCard({
@@ -17,8 +18,11 @@ export default function RadarOpportunityCard({
     canonical_url,
     prediction,
     is_saved,
-    application_status,
   } = opportunity || {}
+
+  // The card follows the user's Career application for this listing, not the old radar tracker.
+  const hasApplication = hasCareerApplication(opportunity)
+  const application_status = hasApplication ? applicationStageText(opportunity) : ''
 
   const cleaned = cleanOpportunity(opportunity)
 
@@ -292,7 +296,7 @@ export default function RadarOpportunityCard({
               fontWeight: 600,
             }}
           >
-            {application_status.replace(/_/g, ' ')}
+            {application_status}
           </span>
         </div>
       )}
@@ -318,7 +322,7 @@ export default function RadarOpportunityCard({
 
         {/* Action Controls */}
         <div className="radar-card-actions">
-          {!application_status && (
+          {!hasApplication && (
             <button
               type="button"
               onClick={() => onApply(opportunity)}
@@ -328,7 +332,7 @@ export default function RadarOpportunityCard({
               <span>Prepare Application</span>
             </button>
           )}
-          {application_status && (
+          {hasApplication && (
             <button
               type="button"
               onClick={() => onApply(opportunity)}
@@ -343,7 +347,7 @@ export default function RadarOpportunityCard({
             onClick={() => onOpenDetail(opportunity)}
             className="radar-card-btn radar-card-btn-secondary"
           >
-            {application_status ? 'View Progress' : 'View details'}
+            {hasApplication ? 'View Progress' : 'View details'}
           </button>
           {hasValidExternalUrl && (
             <a

@@ -61,6 +61,7 @@ import {
   copyWithFeedback,
   DEFAULT_INTEL_COOLDOWN_SECONDS,
   NO_APPLICATION_URL_TEXT,
+  requirementLabel,
 } from '../../utils/careerUiHelpers.js'
 import Dialog from '../Dialog'
 
@@ -209,6 +210,7 @@ export default function ApplicationWorkspaceModal({
   onApplicationUpdated,
   onNavigateToResumeStudio,
   onOpenProfile,
+  openedFromRadar = false,
 }) {
   const handleFixInProfile = () => {
     if (onClose) onClose()
@@ -1227,7 +1229,7 @@ export default function ApplicationWorkspaceModal({
                         padding: '5px 12px',
                         borderRadius: '6px',
                         background: 'var(--brand)',
-                        color: 'var(--accent-text, #1b1a17)fff',
+                        color: 'var(--accent-text, #1b1a17)',
                         border: 'none',
                         fontSize: '12px',
                         fontWeight: 600,
@@ -2113,7 +2115,7 @@ export default function ApplicationWorkspaceModal({
                           padding: '5px 12px',
                           borderRadius: '6px',
                           background: 'var(--brand)',
-                          color: 'var(--accent-text, #1b1a17)fff',
+                          color: 'var(--accent-text, #1b1a17)',
                           border: 'none',
                           fontSize: '12px',
                           fontWeight: 700,
@@ -2203,10 +2205,9 @@ export default function ApplicationWorkspaceModal({
                                       borderRadius: '4px',
                                       background: m.is_mandatory ? '#fee2e2' : '#f1f5f9',
                                       color: m.is_mandatory ? '#991b1b' : '#475569',
-                                      textTransform: 'uppercase',
                                     }}
                                   >
-                                    {m.is_mandatory ? 'Mandatory' : 'Preferred'} {m.category}
+                                    {requirementLabel(m)}
                                   </span>
                                 </div>
                                 <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
@@ -2305,7 +2306,7 @@ export default function ApplicationWorkspaceModal({
                               padding: '7px 14px',
                               borderRadius: '8px',
                               background: 'var(--brand)',
-                              color: 'var(--accent-text, #1b1a17)fff',
+                              color: 'var(--accent-text, #1b1a17)',
                               border: 'none',
                               fontSize: '12px',
                               fontWeight: 600,
@@ -2433,7 +2434,7 @@ export default function ApplicationWorkspaceModal({
                         padding: '8px 18px',
                         borderRadius: '7px',
                         background: 'var(--brand)',
-                        color: 'var(--accent-text, #1b1a17)fff',
+                        color: 'var(--accent-text, #1b1a17)',
                         border: 'none',
                         fontSize: '12px',
                         fontWeight: 600,
@@ -2484,7 +2485,7 @@ export default function ApplicationWorkspaceModal({
                           padding: '7px 14px',
                           borderRadius: '8px',
                           background: 'var(--brand)',
-                          color: 'var(--accent-text, #1b1a17)fff',
+                          color: 'var(--accent-text, #1b1a17)',
                           border: 'none',
                           fontSize: '12px',
                           fontWeight: 600,
@@ -2638,7 +2639,7 @@ export default function ApplicationWorkspaceModal({
                         padding: '8px 18px',
                         borderRadius: '7px',
                         background: 'var(--brand)',
-                        color: 'var(--accent-text, #1b1a17)fff',
+                        color: 'var(--accent-text, #1b1a17)',
                         border: 'none',
                         fontSize: '12px',
                         fontWeight: 600,
@@ -2680,7 +2681,7 @@ export default function ApplicationWorkspaceModal({
                             padding: '10px 18px',
                             borderRadius: '8px',
                             background: 'var(--brand)',
-                            color: 'var(--accent-text, #1b1a17)fff',
+                            color: 'var(--accent-text, #1b1a17)',
                             fontWeight: 600,
                             fontSize: '13px',
                             textDecoration: 'none',
@@ -2781,7 +2782,7 @@ export default function ApplicationWorkspaceModal({
                 cursor: 'pointer',
               }}
             >
-              Done & Return to Radar
+              {openedFromRadar ? 'Done & Return to Radar' : 'Done'}
             </button>
           </div>
         </div>

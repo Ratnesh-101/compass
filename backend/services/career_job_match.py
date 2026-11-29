@@ -553,7 +553,8 @@ def analyze_job_and_match(
         )
     else:
         shown = matched_skills + partial_skills
-        parts = [f"Skill overlap estimate: {skill_overlap}% ({len(matched_skills)}/{total_req} required skills shown)."]
+        counted = " Partial and nice-to-have matches also count toward the score." if (partial_skills or nice_matched) else ""
+        parts = [f"Skill overlap estimate: {skill_overlap}% ({len(matched_skills)} of {total_req} required skills shown).{counted}"]
         if listed_only:
             parts.append(f"You list {_join(listed_only)} (from your profile).")
         if shown_notes:

@@ -61,6 +61,10 @@ export default function CareerCopilot({ isDarkMode, onToggleDarkMode }) {
     setActiveSubTab('applications')
   }, [])
 
+  const handleNavigateToRadar = useCallback(() => {
+    setActiveSubTab('radar')
+  }, [])
+
   const handleOpenProfileModal = useCallback(() => setIsProfileModalOpen(true), [])
   const handleCloseProfileModal = useCallback(() => setIsProfileModalOpen(false), [])
 
@@ -375,7 +379,7 @@ export default function CareerCopilot({ isDarkMode, onToggleDarkMode }) {
           </React.Suspense>
         )}
         {activeSubTab === 'applications' && (
-          <ApplicationCenter onNavigateToResumeStudio={handleNavigateToResumeStudio} />
+          <ApplicationCenter onNavigateToResumeStudio={handleNavigateToResumeStudio} onNavigateToRadar={handleNavigateToRadar} />
         )}
       </div>
 

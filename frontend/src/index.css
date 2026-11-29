@@ -2546,3 +2546,14 @@ textarea {
 
 
 
+
+/* Application Center: 44px minimum touch targets on phones */
+@media (max-width: 767px) {
+  .application-center-root button,
+  .application-center-root select {
+    min-height: 44px;
+  }
+  .application-center-root button {
+    min-width: 44px;
+  }
+}
