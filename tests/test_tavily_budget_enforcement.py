@@ -19,6 +19,7 @@ from backend.services import tavily as tavily_service
 from backend.services import tavily_pipeline
 from backend.services.budget_context import BudgetIdentity
 from backend.services.budgets import BudgetExceededError
+from backend.services.tavily_messages import TAVILY_LIMIT_MESSAGE
 
 
 class FakeTavilyClient:
@@ -232,7 +233,7 @@ async def test_default_guest_cap_is_25_and_user_cap_is_30(stub, monkeypatch):
             await tavily_service.search("q")
         with pytest.raises(HTTPException) as exc:
             await tavily_service.search("q")
-    assert "25 credits" in exc.value.detail["message"]
+    assert exc.value.detail["message"] == TAVILY_LIMIT_MESSAGE
     assert stub.search_calls == 25
 
 
@@ -323,7 +324,7 @@ async def test_research_pipeline_returns_capped_result_not_exception(stub, monke
     assert result["capped"] is True
     assert result["verdict"] == "COULD_NOT_CHECK"
     assert result["reason"] == "budget"
-    assert "limit reached" in result["summary"].lower()
+    assert result["summary"] == TAVILY_LIMIT_MESSAGE
 
 
 async def test_search_web_skill_returns_failure_dict_when_capped(stub, monkeypatch):

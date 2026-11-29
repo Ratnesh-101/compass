@@ -289,6 +289,12 @@ export default function ChatPanel({
     let receivedThought = ''
     let doneSeen = false
     let pendingActionSeen = false
+    let gotFirstEvent = false
+    // Render free tier: the first request after idle can take up to a minute. Say so instead of looking frozen.
+    const wakingHintTimer = setTimeout(() => {
+      if (gotFirstEvent || doneSeen || requestId !== activeRequestIdRef.current) return
+      setStreamingStatus({ stage: 'thinking', label: 'Still connecting. The server may be waking up, which can take up to a minute.' })
+    }, 12000)
 
     try {
       await streamQueryFromAssistant(text, conversationId, {
@@ -302,6 +308,8 @@ export default function ChatPanel({
         requestId: clientRequestId,
         onStatus: (statusEvt) => {
           if (requestId !== activeRequestIdRef.current) return
+          gotFirstEvent = true
+          clearTimeout(wakingHintTimer)
           setStreamingStatus(statusEvt)
           messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
         },
@@ -425,6 +433,8 @@ export default function ChatPanel({
         thought: receivedThought, fallbackError: CONNECT_ERROR,
       })])
       if (err?.committed && onChatComplete) onChatComplete()
+    } finally {
+      clearTimeout(wakingHintTimer)
     }
   }
 

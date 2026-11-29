@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from backend.models_career import ResumeContent, safe_http_url
 from backend.services.budgets import BudgetExceededError, run_credit_allowance
 from backend.services import budget_context
+from backend.services.tavily_messages import TAVILY_LIMIT_MESSAGE
 from backend.services.security import safe_http_get_with_url
 from backend.services.tavily import (
     sanitize_untrusted_text,
@@ -572,8 +573,8 @@ async def _verify_claims_impl(
                         status_code = getattr(exc.response, "status_code", None)
                     if status_code in (402, 429):
                         tavily_used = False
-                        notice = "Online checking (Tavily) is not available at the moment, so only link checks ran. Try again later."
-                        return ClaimCheck(kind=kind, text=text, status="cannot_check", evidence=[], note="Online verification is not available right now.")
+                        notice = TAVILY_LIMIT_MESSAGE
+                        return ClaimCheck(kind=kind, text=text, status="cannot_check", evidence=[], note=TAVILY_LIMIT_MESSAGE)
                     return ClaimCheck(kind=kind, text=text, status="error", evidence=[], note="The check did not finish.")
 
         tasks = [verify_single_claim(c) for c in claims]

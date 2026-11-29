@@ -13,6 +13,8 @@ import re
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
+from backend.services.tavily_messages import TAVILY_LIMIT_MESSAGE
+
 logger = logging.getLogger("compass.services.web_answer")
 
 SOCIAL_HOSTS = (
@@ -135,7 +137,7 @@ async def synthesize_web_answer(query: str, results: List[Dict[str, Any]]) -> st
     return f"{answer}\n\n{sources}" if sources else answer
 
 
-_BUDGET_MSG = "Could not check online right now (daily online-check limit reached; try again after 05:30 IST)."
+_BUDGET_MSG = TAVILY_LIMIT_MESSAGE
 _UNAVAILABLE_MSG = "Online checking is not available right now."
 
 
