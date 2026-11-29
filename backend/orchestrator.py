@@ -1052,6 +1052,9 @@ async def _handle_message_core(
                     confirm_data["args"] = dict(confirm_data.get("args") or {}, assignments=blocks)
                     real = await fetch_real_tasks_for_schedule(
                         pool, user_id or guest_id, [int(b["task_id"]) for b in blocks if b.get("task_id") is not None])
+                from backend.agents.schedule_plan_fixes import enforce_stored_durations
+                blocks = enforce_stored_durations(blocks, real)
+                confirm_data["args"] = dict(confirm_data.get("args") or {}, assignments=blocks)
                 synth_text = patch_schedule_answer("Here is your plan.", blocks, real, goal, committed=False)
             except Exception as e:
                 logger.debug("Could not build plan from confirm_request: %s", e)
@@ -1080,6 +1083,8 @@ async def _handle_message_core(
             "thought": "\n\n".join(thoughts) if thoughts else None,
             "can_retry": not agent_succeeded,
             **({"confirm_request": confirm_data} if confirm_data else {}),
+            **({"pending_action": {"action": "commit_schedule", "count": len(asg)}}
+               if asg and confirm_data and confirm_data.get("tool") == "commit_schedule" else {}),
             **({"status": "proposed", "scheduled": asg} if asg else {}),
         }
 

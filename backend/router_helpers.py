@@ -1084,6 +1084,8 @@ def is_schedule_or_agent_intent(message: str) -> bool:
         return False
 
     msg_lower = message.lower().strip()
+    if msg_lower.rstrip(".! ") in ("commit this plan", "commit plan", "commit schedule"):
+        return True
 
     # Informational or definitional queries about roadmaps should NOT be treated as scheduling/agent intent
     informational_patterns = (

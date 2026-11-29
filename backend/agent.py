@@ -34,6 +34,7 @@ from backend.agents.schedule_deterministic import (
     extract_schedule_target_date, fetch_real_tasks_for_schedule, find_pending_agent_run,
     handle_agent_schedule_synthesis, patch_schedule_answer, scrub_internal_agent_text,
 )
+from backend.agents.schedule_plan_fixes import normalize_commit_args
 from backend.config import get_settings
 from backend.services.token_budget import reasoning_token_budget
 from backend.services.usage import compute_step_cost, record_usage
@@ -100,6 +101,7 @@ async def run_agent(
     logger.info("SETTINGS.TAVILY_ABSTAIN_FIRST loaded inside run_agent: %s (run_id=%s)", abstain_first, run_id)
 
     proposed_blocks: List[Dict[str, Any]] = []
+    proposed_unplaced: List[Dict[str, Any]] = []
     if not action and goal and goal.strip().lower().rstrip(".!?") in ("commit this plan", "commit plan", "commit schedule"):
         action = "approve"
 
@@ -364,7 +366,8 @@ async def run_agent(
                     tool_args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
                 except Exception:
                     tool_args = {}
-
+                if func_name == "commit_schedule":
+                    tool_args = await normalize_commit_args(pool, user_id, tool_args)
                 if choice.message.content:
                     think_step = AgentStep(
                         type="think",
@@ -518,6 +521,7 @@ async def run_agent(
                 )
                 if func_name == "propose_schedule" and isinstance(tool_result, dict):
                     asg = tool_result.get("data", {}).get("scheduled")
+                    proposed_unplaced = tool_result.get("data", {}).get("unassigned") or []
                     if asg:
                         proposed_blocks = asg
 
@@ -586,7 +590,7 @@ async def run_agent(
                     provenance = "memory"
 
                 reply, proposed_blocks, sched_steps, new_pending = await handle_agent_schedule_synthesis(
-                    reply, goal, proposed_blocks, pool, user_id, run_id, step_num
+                    reply, goal, proposed_blocks, pool, user_id, run_id, step_num, proposed_unplaced
                 )
                 for s in sched_steps:
                     yield s
@@ -689,9 +693,8 @@ __all__ = [
     "count_active_agent_runs", "get_critique_stats", "undo_last_agent_action",
     "execute_confirmed_actions", "_run_critic_pass", "MUTATING_TOOLS", "READ_ONLY_TOOLS",
     "_PENDING_CONFIRMATION_EVENTS", "_clean_synthesis_text", "_extract_content_from_response",
-    "_build_agent_system_prompt", "MAX_CONCURRENT_AGENT_RUNS",
-    "scrub_internal_agent_text", "patch_schedule_answer", "fetch_real_tasks_for_schedule",
+    "_build_agent_system_prompt", "MAX_CONCURRENT_AGENT_RUNS", "scrub_internal_agent_text",
+    "patch_schedule_answer", "fetch_real_tasks_for_schedule",
     "build_deterministic_schedule_table", "extract_schedule_target_date",
-    "find_pending_agent_run", "handle_agent_schedule_synthesis",
-    "drop_contradicting_sentences",
+    "find_pending_agent_run", "handle_agent_schedule_synthesis", "drop_contradicting_sentences",
 ]

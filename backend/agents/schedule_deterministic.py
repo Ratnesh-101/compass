@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 from zoneinfo import ZoneInfo
 from backend.services.task_time import request_timezone
+from backend.agents.schedule_plan_fixes import append_unplaced, enforce_stored_durations, retitle_week_plan
 logger = logging.getLogger("compass.schedule_deterministic")
 
 # Regex to scrub internal reviewer, critic, and revision artifacts leaking to the user.
@@ -625,7 +626,8 @@ async def find_pending_agent_run(pool: Any, user_id: Optional[str], conversation
 
 
 async def handle_agent_schedule_synthesis(
-    reply: str, goal: str, proposed_blocks: List[Dict[str, Any]], pool: Any, user_id: Optional[str], run_id: str, step_num: int
+    reply: str, goal: str, proposed_blocks: List[Dict[str, Any]], pool: Any, user_id: Optional[str], run_id: str, step_num: int,
+    unplaced: Optional[List[Dict[str, Any]]] = None,
 ) -> Tuple[str, List[Dict[str, Any]], List[Any], List[Dict[str, Any]]]:
     """Process agent answer for scheduling: enforce deterministic real task due dates."""
     from backend.agent_types import AgentStep
@@ -637,20 +639,21 @@ async def handle_agent_schedule_synthesis(
 
     is_sched = any(k in goal.lower() for k in ["schedule", "plan", "tomorrow", "calendar", "weekday", "thursday", "friday", "monday", "routine"])
     extra_steps, pending_cf = [], []
-    unplaced_notes: List[str] = []
+    unplaced_items: List[Dict[str, Any]] = list(unplaced or [])
     if pool and (proposed_blocks or is_sched):
         is_planning_goal = any(k in goal.lower() for k in ["plan", "reschedule", "replan", "time-block", "schedule my"])
         if not proposed_blocks and is_planning_goal and target_date is None:
             try:
-                from backend.skills.handlers.calendar import describe_unplaced, handle_propose_schedule
+                from backend.skills.handlers.calendar import handle_propose_schedule
                 p_res = await handle_propose_schedule({"user_id": user_id, "timezone": request_timezone.get()}, pool)
                 proposed_blocks = p_res.get("data", {}).get("scheduled") or []
-                unplaced_notes = [describe_unplaced(u, zone) for u in p_res.get("data", {}).get("unassigned") or []]
+                unplaced_items = p_res.get("data", {}).get("unassigned") or unplaced_items
             except Exception as ex:
                 logger.debug(f"Fallback propose failed: {ex}")
 
         t_ids = [b["task_id"] for b in proposed_blocks if "task_id" in b] or None
         real_tasks = await fetch_real_tasks_for_schedule(pool, user_id, t_ids, include_demo=False)
+        proposed_blocks = enforce_stored_durations(proposed_blocks, real_tasks)
         saved_prefs = await fetch_saved_preferences(pool, user_id)
         w_start = str(saved_prefs.get("work_start_time", "09:00:00"))[:5]
         w_end = str(saved_prefs.get("work_end_time", "18:00:00"))[:5]
@@ -660,7 +663,7 @@ async def handle_agent_schedule_synthesis(
         clean_reply = patch_schedule_answer(
             reply, proposed_blocks, real_tasks, goal, committed=False, tz_name=user_tz, allowed_facts=allowed_facts
         )
-        clean_reply += ("\n\nNot placed:\n" + "\n".join(f"- {n}" for n in unplaced_notes)) if unplaced_notes else ""
+        clean_reply = append_unplaced(retitle_week_plan(clean_reply, goal), unplaced_items, zone, w_start)
 
         schedulable_blocks = proposed_blocks
         if target_date is not None:
@@ -688,13 +691,7 @@ async def handle_agent_schedule_synthesis(
 
 
 __all__ = [
-    "scrub_internal_agent_text",
-    "extract_schedule_target_date",
-    "drop_contradicting_sentences",
-    "build_deterministic_schedule_table",
-    "patch_schedule_answer",
-    "fetch_real_tasks_for_schedule",
-    "fetch_saved_preferences",
-    "find_pending_agent_run",
-    "handle_agent_schedule_synthesis",
+    "scrub_internal_agent_text", "extract_schedule_target_date", "drop_contradicting_sentences",
+    "build_deterministic_schedule_table", "patch_schedule_answer", "fetch_real_tasks_for_schedule",
+    "fetch_saved_preferences", "find_pending_agent_run", "handle_agent_schedule_synthesis",
 ]
