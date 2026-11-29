@@ -79,7 +79,7 @@ def extract_item_due_time(item: Any) -> Optional[str]:
 
     from backend.router_helpers import _parse_time
 
-    for key in ("notes", "due_label", "card_text", "due_text"):
+    for key in ("due_label", "card_text", "due_text"):  # notes are data, never a source of the due time
         raw = item.get(key) if isinstance(item, dict) else getattr(item, key, None)
         if raw and isinstance(raw, str):
             s = raw.strip()
