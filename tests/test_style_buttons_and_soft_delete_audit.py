@@ -22,7 +22,7 @@ Covers:
    - Verifies Undo after 10 minutes does NOT restore task
    - Verifies double-undo idempotence (0 rows mutated)
    - Verifies permanent purge job in consolidate.py permanently removes rows with deleted_at > 24h
-   - Verifies pending actions TTL is 5 minutes and expired pending actions are purged
+   - Verifies pending actions TTL is 30 minutes and expired pending actions are purged
 """
 
 from __future__ import annotations
@@ -358,7 +358,7 @@ async def test_undo_window_and_purge_job():
 
 @pytest.mark.asyncio
 async def test_pending_action_ttl_and_purge():
-    """Verify chat_pending_actions TTL is 5 minutes and expired actions are purged."""
+    """Verify chat_pending_actions TTL is 30 minutes and expired actions are purged."""
     pool = await get_pool()
     user_id = "test-ttl-user-003"
     conv_id = "conv-ttl-test"
@@ -379,9 +379,9 @@ async def test_pending_action_ttl_and_purge():
         )
 
         assert action["status"] == "pending"
-        # Verify TTL is ~5 minutes
+        # Verify TTL is ~30 minutes
         time_diff = (action["expires_at"] - action["created_at"]).total_seconds()
-        assert 290 <= time_diff <= 310, f"Expected ~300s TTL, got {time_diff}s"
+        assert 1790 <= time_diff <= 1810, f"Expected ~1800s TTL, got {time_diff}s"
 
         # Active action is retrievable
         active = await get_active_chat_pending_action(conn, owner_identity=user_id, conversation_id=conv_id)

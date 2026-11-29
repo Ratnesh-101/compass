@@ -62,7 +62,8 @@ def parse_followup_edit(message: str) -> Optional[Dict[str, Any]]:
     """Pure parser: detect follow-up edits whose subject is a pronoun for the last task."""
     if not message or not isinstance(message, str):
         return None
-    raw = " ".join(message.replace("’", "'").replace("‘", "'").split())[:300]
+    from backend.services.instruction_scope import instruction_only
+    raw = " ".join(instruction_only(message).replace("\u2019", "'").replace("\u2018", "'").split())[:300]
     if not raw or raw.endswith("?"):
         return None
     for lead in ("please ", "pls ", "can you ", "could you ", "would you "):
@@ -414,7 +415,7 @@ async def build_titled_card(conn: Any, args: Dict[str, Any], owner: str, conv_id
             conn, action="delete_task", task_ids=[task["id"]], task_titles=[{"id": task["id"], "title": task["title"]}],
             count=1, owner_identity=owner, conversation_id=conv_id, expires_minutes=5,
         )
-        return (f"Are you sure you want to delete task '{title}' (ID: {task['id']})? Please confirm to proceed or click Cancel.",
+        return (f"Are you sure you want to delete task '{title}'? Please confirm to proceed or click Cancel.",
                 {"pending_action": pending, "task": task})
     req = args["changes"]
     changes: Dict[str, Any] = {"multi": True}
