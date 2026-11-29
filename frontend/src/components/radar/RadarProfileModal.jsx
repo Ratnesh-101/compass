@@ -725,11 +725,9 @@ function RadarProfileModalContent({
                 opacity: isBusy || !isFormComplete ? 0.6 : 1,
               }}
             >
-              {savedNotice ? 'Saved' : isBusy ? 'Saving Profile…' : 'Save Profile'}
+              {isBusy ? 'Saving Profile…' : 'Save Profile'}
             </button>
-            {savedNotice && (
-              <span role="status" style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>Saved</span>
-            )}
+            
           </div>
         </form>
       </div>

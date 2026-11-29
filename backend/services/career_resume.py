@@ -27,6 +27,8 @@ from backend.models_radar import OpportunityOut, UserOpportunityProfileIn
 from backend.services.career_job_match import build_skill_index, skill_in_index
 from backend.services.career_resume_parse_fixes import (
     education_line_parts,
+    can_merge_education,
+    merge_education_into,
     extract_grade,
     is_description_line,
     merge_split_education_items,
@@ -993,23 +995,26 @@ def parse_uploaded_resume_text(raw_text: str) -> ResumeContent:
             if is_edu_header:
                 split_line, edu_note, note_yr = education_line_parts(cl_line)
                 inst, deg = _split_education_line(split_line)
+                if inst == deg:
+                    inst = ""  # a degree line is never the institution
                 active_note = edu_note or (f"{stated_yr or note_yr} year" if (stated_yr or note_yr) else None)
-                if active_note:
-                    education_notes[f"education_note_{len(edu_list) + 1}"] = active_note
-                if grad_m != 6:
-                    education_notes[f"grad_month_{len(edu_list) + 1}"] = str(grad_m)
-
-                edu_list.append(
-                    ResumeEducationItem(
-                        institution=inst,
-                        degree=deg,
-                        field_of_study="Computer Science" if "computer science" in line_low else None,
-                        start_year=start_yr,
-                        end_year=end_yr,
-                        cgpa_or_grade=cgpa,
-                        evidence_classification="SOURCE_DOCUMENT",
-                    )
+                item = ResumeEducationItem(
+                    institution=inst,
+                    degree=deg,
+                    field_of_study="Computer Science" if "computer science" in line_low else None,
+                    start_year=start_yr,
+                    end_year=end_yr,
+                    cgpa_or_grade=cgpa,
+                    evidence_classification="SOURCE_DOCUMENT",
                 )
+                if edu_list and can_merge_education(edu_list[-1], item):
+                    merge_education_into(edu_list[-1], item)
+                else:
+                    edu_list.append(item)
+                if active_note and (edu_note or f"education_note_{len(edu_list)}" not in education_notes):
+                    education_notes[f"education_note_{len(edu_list)}"] = active_note
+                if grad_m != 6 or re.search(r"\bjune?\b", cl_line, re.IGNORECASE):
+                    education_notes[f"grad_month_{len(edu_list)}"] = str(grad_m)
             elif edu_list:
                 curr = edu_list[-1]
                 if start_yr and not curr.start_year:

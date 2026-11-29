@@ -41,31 +41,51 @@ def _has_institution_word(text: str) -> bool:
     return any(re.search(r"(?<![a-z])" + re.escape(t) + r"(?![a-z])", low) for t in _INSTITUTION_TERMS)
 
 
-def merge_split_education_items(items: List[ResumeEducationItem]) -> List[ResumeEducationItem]:
-    """Join a college-only entry with the degree-only entry that follows it.
+def _is_degree_only(item: ResumeEducationItem) -> bool:
+    """A line that held a degree and no institution (the parser may have copied it into institution)."""
+    inst, deg = (item.institution or "").strip(), (item.degree or "").strip()
+    return bool(deg) and (not inst or inst == deg) and not _has_institution_word(deg)
 
-    The parser creates one entry per line that mentions a degree or institution word. For a resume
-    that puts the college on one line and the degree with its dates on the next, the first entry has
-    no degree and the second repeats its degree as the "institution". Those two are one entry.
+
+def _is_institution_only(item: ResumeEducationItem) -> bool:
+    return bool((item.institution or "").strip()) and not (item.degree or "").strip()
+
+
+def can_merge_education(prev: ResumeEducationItem, item: ResumeEducationItem) -> bool:
+    """True when two neighbouring entries are the institution line and the degree line of one block."""
+    return (_is_institution_only(prev) and _is_degree_only(item)) or (
+        _is_degree_only(prev) and _is_institution_only(item)
+    )
+
+
+def merge_education_into(prev: ResumeEducationItem, item: ResumeEducationItem) -> None:
+    """Fold `item` into `prev`: keep the real institution and the degree, fill what is missing."""
+    if _is_degree_only(prev):
+        prev.degree = (prev.degree or "").strip()
+        prev.institution = item.institution
+    else:
+        prev.degree = item.degree
+    prev.field_of_study = prev.field_of_study or item.field_of_study
+    prev.start_year = prev.start_year or item.start_year
+    prev.end_year = prev.end_year or item.end_year
+    prev.cgpa_or_grade = prev.cgpa_or_grade or item.cgpa_or_grade
+
+
+def merge_split_education_items(items: List[ResumeEducationItem]) -> List[ResumeEducationItem]:
+    """Join an institution-only entry and a degree-only entry that sit next to each other.
+
+    Either order is one block: the college on one line and the degree with its dates on the next,
+    or the degree line first. A degree-only entry never keeps its degree as the institution.
     """
     merged: List[ResumeEducationItem] = []
     for item in items:
-        prev = merged[-1] if merged else None
-        degree_only = (
-            prev is not None
-            and not (prev.degree or "").strip()
-            and _has_institution_word(prev.institution or "")
-            and (item.institution or "").strip() == (item.degree or "").strip()
-            and not _has_institution_word(item.institution or "")
-        )
-        if degree_only and prev is not None:
-            prev.degree = item.degree
-            prev.field_of_study = prev.field_of_study or item.field_of_study
-            prev.start_year = prev.start_year or item.start_year
-            prev.end_year = prev.end_year or item.end_year
-            prev.cgpa_or_grade = prev.cgpa_or_grade or item.cgpa_or_grade
+        if merged and can_merge_education(merged[-1], item):
+            merge_education_into(merged[-1], item)
             continue
         merged.append(item)
+    for item in merged:
+        if _is_degree_only(item):
+            item.institution = ""
     return merged
 
 
