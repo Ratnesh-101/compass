@@ -213,6 +213,7 @@ export default function RadarFilters({
         {/* India Eligible Toggle */}
         <button
           type="button"
+          className="career-touch-btn"
           onClick={onToggleIndiaOnly}
           aria-pressed={!!indiaOnly}
           style={{
