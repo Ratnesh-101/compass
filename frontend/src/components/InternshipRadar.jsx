@@ -777,6 +777,7 @@ export default function InternshipRadar({
               </div>
               <button
                 type="button"
+                className="career-touch-star"
                 onClick={() => setBannerDismissed(true)}
                 aria-label="Dismiss banner"
                 style={{
