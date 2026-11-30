@@ -132,7 +132,7 @@ async def fetch_oracle_hcm_opportunities(budget_seconds: float = 40.0) -> List[D
             try:
                 data = await _get_json(url, min(15.0, remaining))
             except Exception as exc:
-                logger.debug("Oracle HCM %s page %s skipped: %s", company, page, type(exc).__name__)
+                logger.debug("Oracle HCM page %s skipped: %s", page, type(exc).__name__)
                 break
             if data is None:
                 break
