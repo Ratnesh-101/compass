@@ -70,7 +70,7 @@ class Settings(BaseSettings):
     GLOBAL_DAILY_TAVILY_CREDIT_CAP: int = 100
     TAVILY_GUEST_GLOBAL_SHARE: float = 0.6  # max share of the global Tavily cap guests may use together
     GLOBAL_DAILY_MODEL_CALL_CAP: int = 1000
-    GLOBAL_DAILY_MINT_CAP: int = 200
+    GLOBAL_DAILY_MINT_CAP: int = 1000
     COMPASS_KILL_SWITCH_ACTIVE: bool = False
     # Per-identity daily Tavily credit limits (env: TAVILY_DAILY_GUEST_CREDITS / TAVILY_DAILY_USER_CREDITS).
     # Values < 1 or non-integers fall back to the default with a warning; the cap can never be disabled.
