@@ -354,6 +354,16 @@ async def run_radar_sync(source_filter: Optional[str] = None, dry_run: bool = Fa
                     failures += 1
                     logger.warning(f"Company job-board synchronization encountered an issue: {boards_err}")
 
+                # 2c. Extra India sources: Oracle Recruiting Cloud (Honeywell), Amazon Jobs, official programmes
+                try:
+                    from backend.services.radar_india_extra import fetch_extra_india_opportunities
+
+                    for extra_opp in await fetch_extra_india_opportunities():
+                        await _ingest_opportunity(extra_opp, source_label="India-extra")
+                except Exception as extra_err:
+                    failures += 1
+                    logger.warning(f"Extra India source synchronization encountered an issue: {extra_err}")
+
             # 3. Ingest GitHub Curated Repositories
             if not source_filter or source_filter in {"all", "github"}:
                 for src_cfg in GITHUB_SOURCES:

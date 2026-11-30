@@ -275,7 +275,10 @@ def test_config_display_does_not_reveal_token_length():
     result = runner.invoke(app, ["config"])
     assert result.exit_code == 0
     assert "[CONFIGURED]" in result.stdout
-    assert "57" not in result.stdout
+    import re
+
+    # Only a standalone "57" would reveal the length; the pytest temp folder name can contain those digits.
+    assert not re.search(r"(?<![0-9A-Za-z])57(?![0-9A-Za-z])", result.stdout)
     assert "ttt" not in result.stdout
 
 
