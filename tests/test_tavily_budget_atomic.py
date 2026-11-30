@@ -254,6 +254,8 @@ async def test_global_check_denies_when_used_plus_cost_exceeds_cap(db):
 
 async def test_guests_together_cannot_exceed_their_share(db, monkeypatch):
     monkeypatch.setattr(get_settings(), "TAVILY_DAILY_GUEST_CREDITS", 100)
+    monkeypatch.setattr(get_settings(), "GLOBAL_DAILY_TAVILY_CREDIT_CAP", 100)
+    monkeypatch.setattr(get_settings(), "TAVILY_GUEST_GLOBAL_SHARE", 0.6)
     db.seed(59, identity="other-guest", operation="search:guest")
     with caller("guest-2", guest=True):
         with pytest.raises(HTTPException) as exc:

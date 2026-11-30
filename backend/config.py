@@ -67,15 +67,18 @@ class Settings(BaseSettings):
 
     # --- Rate Limiter & Abuse Protection ---
     RATE_LIMIT_FAIL_CLOSED: bool = True
-    GLOBAL_DAILY_TAVILY_CREDIT_CAP: int = 100
-    TAVILY_GUEST_GLOBAL_SHARE: float = 0.6  # max share of the global Tavily cap guests may use together
+    # Defaults fit Tavily's free tier (1,000 credits per month, about 33 per day). Raise them on Render with a paid plan.
+    GLOBAL_DAILY_TAVILY_CREDIT_CAP: int = 28
+    TAVILY_GUEST_GLOBAL_SHARE: float = 0.4  # max share of the global Tavily cap guests may use together
+    # Credits per UTC day the background Radar verifier may spend; its other checks use direct HTTP.
+    RADAR_TAVILY_DAILY_CAP: int = 3
     GLOBAL_DAILY_MODEL_CALL_CAP: int = 1000
     GLOBAL_DAILY_MINT_CAP: int = 1000
     COMPASS_KILL_SWITCH_ACTIVE: bool = False
     # Per-identity daily Tavily credit limits (env: TAVILY_DAILY_GUEST_CREDITS / TAVILY_DAILY_USER_CREDITS).
     # Values < 1 or non-integers fall back to the default with a warning; the cap can never be disabled.
-    TAVILY_DAILY_GUEST_CREDITS: int = 25
-    TAVILY_DAILY_USER_CREDITS: int = 30
+    TAVILY_DAILY_GUEST_CREDITS: int = 5
+    TAVILY_DAILY_USER_CREDITS: int = 10
 
     # --- Pinned Authority Domains & Event Prefixes ---
     PINNED_TIER_1_DOMAINS: list[str] = [

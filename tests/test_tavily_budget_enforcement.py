@@ -219,22 +219,22 @@ async def test_identity_query_error_fails_open_with_warning(stub, monkeypatch, c
     assert any("Tavily credits against DB" in r.getMessage() and r.levelname == "WARNING" for r in caplog.records)
 
 
-async def test_default_guest_cap_is_25_and_user_cap_is_30(stub, monkeypatch):
+async def test_default_guest_cap_is_5_and_user_cap_is_10(stub, monkeypatch):
     from backend.config import Settings
 
     monkeypatch.delenv("TAVILY_DAILY_GUEST_CREDITS", raising=False)
     monkeypatch.delenv("TAVILY_DAILY_USER_CREDITS", raising=False)
     defaults = Settings(_env_file=None)
-    assert defaults.TAVILY_DAILY_GUEST_CREDITS == 25
-    assert defaults.TAVILY_DAILY_USER_CREDITS == 30
-    assert budgets.MAX_DAILY_GUEST_TAVILY_CREDITS == 25
+    assert defaults.TAVILY_DAILY_GUEST_CREDITS == 5
+    assert defaults.TAVILY_DAILY_USER_CREDITS == 10
+    assert budgets.MAX_DAILY_GUEST_TAVILY_CREDITS == 5
     with caller(_uid("guest"), guest=True):
-        for _ in range(25):
+        for _ in range(5):
             await tavily_service.search("q")
         with pytest.raises(HTTPException) as exc:
             await tavily_service.search("q")
     assert exc.value.detail["message"] == TAVILY_LIMIT_MESSAGE
-    assert stub.search_calls == 25
+    assert stub.search_calls == 5
 
 
 @pytest.mark.parametrize("bad", ["0", "-3", "abc", "2.5", ""])
@@ -245,8 +245,8 @@ def test_invalid_daily_credit_env_falls_back_to_default_with_warning(monkeypatch
     monkeypatch.setenv("TAVILY_DAILY_USER_CREDITS", bad)
     with caplog.at_level("WARNING", logger="compass.config"):
         s = Settings(_env_file=None)
-    assert s.TAVILY_DAILY_GUEST_CREDITS == 25
-    assert s.TAVILY_DAILY_USER_CREDITS == 30
+    assert s.TAVILY_DAILY_GUEST_CREDITS == 5
+    assert s.TAVILY_DAILY_USER_CREDITS == 10
     assert any("TAVILY_DAILY_GUEST_CREDITS" in r.getMessage() for r in caplog.records)
 
 
@@ -259,7 +259,7 @@ def test_valid_daily_credit_env_is_honoured(monkeypatch):
 
 async def test_live_setting_below_one_cannot_disable_cap(stub, monkeypatch):
     monkeypatch.setattr(get_settings(), "TAVILY_DAILY_GUEST_CREDITS", 0)
-    assert budgets._daily_tavily_limit(True) == 25
+    assert budgets._daily_tavily_limit(True) == 5
 
 
 # --------------------------------------------------------------------------- recording / global

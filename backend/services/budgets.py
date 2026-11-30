@@ -31,8 +31,8 @@ MAX_DAILY_USER_MODEL_CALLS = 150
 MAX_DAILY_GUEST_MODEL_CALLS = 40
 # Documented defaults; enforcement reads the live Settings values
 # (TAVILY_DAILY_USER_CREDITS / TAVILY_DAILY_GUEST_CREDITS), which fall back to these.
-MAX_DAILY_USER_TAVILY_CREDITS = 30
-MAX_DAILY_GUEST_TAVILY_CREDITS = 25
+MAX_DAILY_USER_TAVILY_CREDITS = 10
+MAX_DAILY_GUEST_TAVILY_CREDITS = 5
 
 
 _run_allowance_var: ContextVar[Optional[int]] = ContextVar("compass_tavily_run_allowance", default=None)
@@ -231,10 +231,39 @@ class TavilyReservation:
 
 
 def _guest_cap(settings: Any, tav_cap: int) -> int:
-    share = getattr(settings, "TAVILY_GUEST_GLOBAL_SHARE", 0.6)
+    share = getattr(settings, "TAVILY_GUEST_GLOBAL_SHARE", 0.4)
     if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0 < share <= 1:
-        share = 0.6
+        share = 0.4
     return int(tav_cap * share)
+
+
+async def radar_credits_today(pool: Any = None) -> int:
+    """Tavily credits the background Radar verifier has reserved since 00:00 UTC (operation 'extract_radar')."""
+    p = pool or await get_pool()
+    if not p:
+        return 0
+    async with p.acquire() as conn:
+        return int(await conn.fetchval(
+            f"SELECT COALESCE(SUM(credits), 0) FROM tavily_usage_log WHERE operation = 'extract_radar' AND created_at >= {_UTC_DAY_START}"  # nosec B608
+        ) or 0)
+
+
+async def radar_tavily_allowed(cost: int = 1, pool: Any = None) -> bool:
+    """True when the background Radar verifier may still spend ``cost`` Tavily credits today.
+
+    It has its own small daily budget (RADAR_TAVILY_DAILY_CAP) so nightly verification can never use up the
+    allowance user-facing search needs. Any error means "not allowed": the verifier then uses direct HTTP.
+    """
+    try:
+        cap = getattr(_get_budget_settings(), "RADAR_TAVILY_DAILY_CAP", 3)
+        if isinstance(cap, bool) or not isinstance(cap, int) or cap < 0:
+            cap = 3
+        if cap == 0:
+            return False
+        return await radar_credits_today(pool) + max(0, int(cost)) <= cap
+    except Exception as e:
+        logger.warning("radar tavily budget check failed: %s", type(e).__name__)
+        return False
 
 
 async def reserve_tavily_credits(cost: int, operation: str = "search", pool: Any = None) -> Optional[TavilyReservation]:
@@ -254,7 +283,7 @@ async def reserve_tavily_credits(cost: int, operation: str = "search", pool: Any
 
     settings = _get_budget_settings()
     _check_kill_switch(settings)
-    tav_cap = getattr(settings, "GLOBAL_DAILY_TAVILY_CREDIT_CAP", 100)
+    tav_cap = getattr(settings, "GLOBAL_DAILY_TAVILY_CREDIT_CAP", 28)
     caller = budget_context.get_identity()
     identity = caller.identity_id if caller else None
     is_guest = bool(caller and caller.is_guest)
@@ -384,7 +413,7 @@ async def check_global_spend_cap(pool: Any = None, cost: int = 0) -> None:
             detail="Service temporarily paused: Global API kill-switch is engaged.",
         )
 
-    tav_cap = getattr(settings, "GLOBAL_DAILY_TAVILY_CREDIT_CAP", 100)
+    tav_cap = getattr(settings, "GLOBAL_DAILY_TAVILY_CREDIT_CAP", 28)
 
     try:
         p = pool or await get_pool()
