@@ -413,7 +413,7 @@ async def check_global_mint_cap(pool: Any = None) -> None:
             detail="Service temporarily paused: Global API kill-switch is engaged.",
         )
 
-    mint_cap = getattr(settings, "GLOBAL_DAILY_MINT_CAP", 200)
+    mint_cap = getattr(settings, "GLOBAL_DAILY_MINT_CAP", 1000)
 
     try:
         p = pool or await get_pool()
