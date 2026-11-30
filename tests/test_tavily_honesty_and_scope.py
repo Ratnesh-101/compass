@@ -16,7 +16,7 @@ FAKE_SECRET = "tvly-SECRET-0123456789"
 from backend.services.tavily_messages import TAVILY_LIMIT_MESSAGE
 
 BUDGET_MSG = TAVILY_LIMIT_MESSAGE
-UNAVAILABLE_MSG = "Online checking is not available right now."
+UNAVAILABLE_MSG = "Web search is temporarily unavailable. Please try again in a few minutes."
 
 
 def _pool():
@@ -294,7 +294,7 @@ async def test_search_web_title_and_snippet_are_sanitised(monkeypatch):
 def test_limit_message_is_the_agreed_wording():
     assert TAVILY_LIMIT_MESSAGE == (
         "Web search has reached its daily limit; it resets at 05:30 IST. "
-        "I can still answer from what I know, but I can't verify live facts right now."
+        "I can't verify live facts right now."
     )
 
 

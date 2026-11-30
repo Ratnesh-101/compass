@@ -17,7 +17,7 @@ from fastapi import HTTPException
 
 from backend.memory.db import get_pool
 from backend.services import budget_context
-from backend.services.tavily_messages import TAVILY_LIMIT_MESSAGE
+from backend.services.tavily_messages import TAVILY_LIMIT_MESSAGE, TAVILY_UNAVAILABLE_MESSAGE
 
 logger = logging.getLogger("compass.budgets")
 
@@ -276,6 +276,7 @@ async def reserve_tavily_credits(cost: int, operation: str = "search", pool: Any
                 g_used = int(await conn.fetchval(
                     f"SELECT COALESCE(SUM(credits), 0) FROM tavily_usage_log WHERE created_at >= {_UTC_DAY_START}") or 0)  # nosec B608
                 if g_used + cost > tav_cap:
+                    logger.warning("tavily denied reason=global_cap used=%s cap=%s", g_used, tav_cap)
                     raise HTTPException(
                         status_code=429,
                         detail=f"Global daily Tavily credit cap ({tav_cap} credits) reached. Operations paused until reset.",
@@ -285,6 +286,7 @@ async def reserve_tavily_credits(cost: int, operation: str = "search", pool: Any
                         "SELECT COALESCE(SUM(credits), 0) FROM tavily_usage_log "  # nosec B608
                         f"WHERE operation LIKE $1 AND created_at >= {_UTC_DAY_START}", "%" + GUEST_OP_SUFFIX) or 0)  # nosec B608
                     if guests_used + cost > _guest_cap(settings, tav_cap):
+                        logger.warning("tavily denied reason=guest_share used=%s", guests_used)
                         raise HTTPException(
                             status_code=429,
                             detail="Online searching is busy for guest sessions today. Sign in or try again tomorrow.",
@@ -295,6 +297,7 @@ async def reserve_tavily_credits(cost: int, operation: str = "search", pool: Any
                         f"SELECT COALESCE(SUM(credits), 0) FROM tavily_usage_log WHERE identity = $1 AND created_at >= {_UTC_DAY_START}",  # nosec B608
                         identity) or 0)
                     if used + cost > limit:
+                        logger.warning("tavily denied reason=identity_cap guest=%s", is_guest)
                         raise _daily_identity_exceeded(is_guest, limit)
                 row_id = await conn.fetchval(
                     "INSERT INTO tavily_usage_log (operation, credits, identity) VALUES ($1, $2, $3) RETURNING id",
@@ -303,8 +306,9 @@ async def reserve_tavily_credits(cost: int, operation: str = "search", pool: Any
         raise
     except Exception as e:
         if is_guest:
-            logger.warning("Could not reserve guest Tavily credits (denying): %s", e)
-            raise _daily_identity_exceeded(True, limit) from e
+            # A storage error is not a spent allowance: say "unavailable" (503), never "daily limit".
+            logger.warning("tavily denied reason=budget_error (guest, denying): %s", type(e).__name__)
+            raise HTTPException(status_code=503, detail={"code": "tavily_budget_error", "message": TAVILY_UNAVAILABLE_MESSAGE}) from e
         logger.warning("Could not reserve Tavily credits against DB: [%s] %s", type(e).__name__, e)
         _fail_closed_in_production(settings, "global spend cap", e)
         row_id = None

@@ -13,7 +13,7 @@ import re
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
-from backend.services.tavily_messages import TAVILY_LIMIT_MESSAGE
+from backend.services.tavily_messages import TAVILY_LIMIT_MESSAGE, message_for_reason
 
 logger = logging.getLogger("compass.services.web_answer")
 
@@ -138,25 +138,26 @@ async def synthesize_web_answer(query: str, results: List[Dict[str, Any]]) -> st
 
 
 _BUDGET_MSG = TAVILY_LIMIT_MESSAGE
-_UNAVAILABLE_MSG = "Online checking is not available right now."
 
 
 def _failure_reason(exc: BaseException) -> str:
-    """Map an exception to 'budget' | 'unavailable' | 'error' without exposing its text."""
+    """Map an exception to 'budget' | 'guest_busy' | 'unavailable' | 'error' without exposing its text."""
     from fastapi import HTTPException
     from backend.services.budgets import BudgetExceededError
 
     if isinstance(exc, BudgetExceededError):
         return "budget"
     if isinstance(exc, HTTPException):
-        return "budget" if exc.status_code == 429 else "unavailable"
+        if exc.status_code == 429:
+            return "guest_busy" if "guest sessions" in str(exc.detail) else "budget"
+        return "unavailable"
     if isinstance(exc, RuntimeError) and "unconfigured" in str(exc).lower():
         return "unavailable"
     return "error"
 
 
 def _friendly_check_message(reason: str) -> str:
-    return _BUDGET_MSG if reason == "budget" else _UNAVAILABLE_MSG
+    return message_for_reason(reason)
 
 
 def could_not_check_result(claim: str, target_message_id: Any, today_str: str, reason: str) -> Dict[str, Any]:

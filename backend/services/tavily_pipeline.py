@@ -31,7 +31,7 @@ from fastapi import HTTPException
 
 from backend.services import budget_context
 from backend.services.budgets import check_run_limits, BudgetExceededError
-from backend.services.tavily_messages import TAVILY_LIMIT_MESSAGE
+from backend.services.tavily_messages import TAVILY_LIMIT_MESSAGE, TAVILY_UNAVAILABLE_MESSAGE
 from backend.services.tavily import (
     tavily_available,
     search as tavily_search,
@@ -807,7 +807,7 @@ async def _run_tavily_research(
             "status": "unavailable",
             "verdict": "COULD_NOT_CHECK",
             "reason": "unavailable",
-            "summary": "Online checking is not available right now.",
+            "summary": TAVILY_UNAVAILABLE_MESSAGE,
             "evidence_ledger": [],
             "sources": [],
         }
@@ -862,7 +862,7 @@ async def _run_tavily_research(
                 "status": "unavailable",
                 "verdict": "COULD_NOT_CHECK",
                 "reason": "error",
-                "summary": "Online checking is not available right now.",
+                "summary": TAVILY_UNAVAILABLE_MESSAGE,
                 "evidence_ledger": [],
                 "sources": [],
                 "credits": 0,
@@ -890,7 +890,7 @@ async def _run_tavily_research(
                 "status": "unavailable",
                 "verdict": "COULD_NOT_CHECK",
                 "reason": "error",
-                "summary": "Online checking is not available right now.",
+                "summary": TAVILY_UNAVAILABLE_MESSAGE,
                 "evidence_ledger": [],
                 "sources": [],
                 "credits": total_credits,

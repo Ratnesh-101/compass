@@ -207,8 +207,8 @@ async def test_guest_db_error_denies_with_friendly_message(db):
     with caller("guest-1", guest=True):
         with pytest.raises(HTTPException) as exc:
             await budgets.reserve_tavily_credits(1)
-    assert exc.value.status_code == 429
-    assert exc.value.detail["code"] == "tavily_budget_exceeded"
+    assert exc.value.status_code == 503
+    assert exc.value.detail["code"] == "tavily_budget_error"
 
 
 async def test_guest_identity_check_db_error_denies(db, monkeypatch):
