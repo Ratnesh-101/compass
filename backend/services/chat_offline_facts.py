@@ -5,7 +5,7 @@ import re
 from typing import Optional
 
 from backend.services.chat_stream_extras import CURRENT_FACTS_OFFLINE_PREFIX
-from backend.services.tavily_messages import TAVILY_LIMIT_MESSAGE
+from backend.services.tavily_messages import message_for_reason
 
 OFFLINE_VERSION_NOTE = (
     "I can't confirm the current version number without checking online. "
@@ -20,8 +20,8 @@ def offline_current_facts_text(text: str, reason: Optional[str] = None) -> str:
     """Offline answer to a 'latest ...' question. Nothing could be checked, so the reply is only the honest
     fallback (the daily-limit message when `reason == 'budget'`, otherwise a plain offline line) plus where to
     look. Model-generated content is dropped: it is from memory, may be stale, and may be invented."""
-    if reason == "budget":
-        return TAVILY_LIMIT_MESSAGE
+    if reason in ("budget", "guest_busy", "unavailable", "error"):
+        return message_for_reason(reason)
     body = (text or "").strip()
     had_version = bool(_VERSION_NUMBER_RE.search(body))
     where = OFFLINE_VERSION_NOTE if had_version else OFFLINE_WHERE_TO_LOOK

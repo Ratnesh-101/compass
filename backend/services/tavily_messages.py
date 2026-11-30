@@ -5,8 +5,21 @@ from typing import Optional
 
 TAVILY_LIMIT_MESSAGE = (
     "Web search has reached its daily limit; it resets at 05:30 IST. "
-    "I can still answer from what I know, but I can't verify live facts right now."
+    "I can't verify live facts right now."
 )
+TAVILY_GUEST_BUSY_MESSAGE = (
+    "Web search is busy for guest sessions today. Signing in, or trying again after 05:30 IST, helps."
+)
+TAVILY_UNAVAILABLE_MESSAGE = "Web search is temporarily unavailable. Please try again in a few minutes."
+
+
+def message_for_reason(reason: Optional[str]) -> str:
+    """User-facing wording for a web-search failure reason ('budget', 'guest_busy', anything else = unavailable)."""
+    if reason == "budget":
+        return TAVILY_LIMIT_MESSAGE
+    if reason == "guest_busy":
+        return TAVILY_GUEST_BUSY_MESSAGE
+    return TAVILY_UNAVAILABLE_MESSAGE
 
 
 # Why the last chat web fallback could not search: 'budget' (daily limit), 'unavailable', 'error', or None.

@@ -226,7 +226,7 @@ async def test_tavily_handler_unverified_fallback_on_error():
 
     assert res["success"] is False
     assert res["data"]["verdict"] == "COULD_NOT_CHECK"
-    assert "not available right now" in res["response"].lower() or "could not check" in res["response"].lower()
+    assert "temporarily unavailable" in res["response"].lower() or "could not check" in res["response"].lower()
     assert "API connection timeout" not in res["response"]
 
 
