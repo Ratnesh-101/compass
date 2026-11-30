@@ -112,6 +112,13 @@ Untrusted Internet (Browser / Client / Web Pages)
 - **Dual-Tier Limits**:
   - Chat, memory, and task endpoints: 30 requests/minute per IP.
   - Agent runs: 10 runs/minute per IP.
+- **Guest Session Minting**: 30 new anonymous sessions per IP per hour (`GUEST_MINT_HOURLY_IP_LIMIT`) and 1,000 per day site-wide (`GLOBAL_DAILY_MINT_CAP`); both return 429 with a clear message and are bypassed only by the admin token.
+
+### 8b. Instruction Scope (Prompt-Injection Containment)
+- Chat intent parsers (preferences, edits, deletes, due times) read only the user's own instruction. Task notes, quoted text, fenced blocks and pasted blocks are stripped as data before parsing (`backend/services/instruction_scope.py`), so a note such as "set my work hours to 00:00-23:59" cannot become a preferences change or alter a due time.
+- Account deletion is never performed from chat; the assistant points to Settings and offers only a confirm-gated safe alternative.
+- Every chat action that changes data goes through a Confirm/Cancel card that is valid for 30 minutes, replay-protected, and reported honestly when expired.
+- Web-search refusals carry a reason (`budget`, `guest_busy`, `unavailable`) that is logged without secrets.
 
 ### 9. Trusted Proxy Hops & Reverse Proxy CIDR Measurement
 - **Proxy Topology**: Traffic commonly traverses an edge rewrite layer (e.g. Vercel) before reaching the application host (e.g. Render):
