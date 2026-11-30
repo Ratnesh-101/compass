@@ -153,7 +153,10 @@ Compass decouples continuous integration (validation) from continuous deployment
 | `NEBIUS_API_KEY` | Backend | Nebius Token Factory API key for Nemotron and Qwen embedding inference. | Requires manual dashboard verification |
 | `NEBIUS_BASE_URL` | Backend | Base endpoint for Nebius Token Factory (`https://api.tokenfactory.nebius.com/v1/`). | Repository default configured; dashboard override possible |
 | `TAVILY_API_KEY` | Backend | Tavily Web Search API key for real-time web intelligence. | Requires manual dashboard verification |
-| `TAVILY_ENABLED` | Backend | Enables Tavily web search tools (`True`). | Repository default configured (`True`) |
+| `TAVILY_ENABLED` | Backend | Enables Tavily web search tools. The repository default is `false`, so set it to `true` together with `TAVILY_API_KEY`. | Requires manual dashboard verification |
+| `GLOBAL_DAILY_TAVILY_CREDIT_CAP` | Backend | Total Tavily credits per UTC day (resets 05:30 IST); default `100`, guests together may use 60%. Refusals log `tavily denied reason=...`. | Repository default configured (`100`) |
+| `GUEST_MINT_HOURLY_IP_LIMIT` / `GLOBAL_DAILY_MINT_CAP` | Backend | New guest sessions per IP per hour (default `30`) and site-wide per day (default `1000`). Raise for large classrooms or events. | Repository default configured |
+| `NIGHTLY_JOB_TOKEN` | Backend | Scoped secret for `POST /api/agent/trigger-nightly` (starts the nightly job in the background, 202). | Requires manual dashboard verification |
 | `TAVILY_ABSTAIN_FIRST`| Backend | Enforces memory search before escalating to web queries. | Repository default configured (`True`) |
 | `GOOGLE_CLIENT_ID` | Backend | Google Cloud OAuth 2.0 Web Client ID. | Requires manual dashboard verification |
 | `GOOGLE_CLIENT_SECRET`| Backend | Google Cloud OAuth 2.0 Web Client Secret. | Requires manual dashboard verification |

@@ -15,11 +15,13 @@ python -m pytest tests/test_agent.py -v
 TEST_DATABASE_URL="postgresql://..." python -m pytest tests -v
 ```
 
-**Verified result** (pytest --collect-only, Python 3.12, against Neon test branch):
+**Verified result** (pytest --collect-only, Python 3.11, 30 Nov 2026):
 
 ```
-195 tests collected
+3976 tests collected
 ```
+
+Run against a disposable local Postgres with pgvector, never a hosted database. Example: `docker run -d --name compass-test-pg -e POSTGRES_USER=compass -e POSTGRES_PASSWORD=compass -e POSTGRES_DB=compass_test -p 56432:5432 pgvector/pgvector:pg16`, create a second database `compass_primary_standby`, enable `CREATE EXTENSION vector;` in both, load `backend/memory/schema.sql`, then set `TEST_DB_ALLOWLIST=localhost`, `TEST_DATABASE_URL=postgresql://compass:compass@localhost:56432/compass_test` and `DATABASE_URL=postgresql://compass:compass@localhost:56432/compass_primary_standby`. Recreate both databases before each full run (a second run on the same data gives false failures in the radar tests). A full run takes about 2.5 minutes. Frontend: `cd frontend && npx eslint src --quiet && node --test tests/*.test.mjs && npm run build`.
 
 The CI pipeline (`ci.yml`) also runs `--collect-only` before the full run to surface this count in every CI log.
 

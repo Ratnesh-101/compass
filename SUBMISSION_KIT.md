@@ -77,7 +77,7 @@ Compass is an autonomous productivity agent and conversational copilot with pers
 3. **Safe Autonomous Agent Mutations**: Multi-step agents can easily corrupt user data if allowed to run mutations unchecked. We engineered a strict Human-in-the-Loop confirmation gate with state recovery and audit logging (`agent_audit_log`) supporting full 1-click undo.
 
 #### Accomplishments That We're Proud Of
-- **1,793 Automated Tests**: 1,793 tests in 147 test files (`pytest --collect-only -q`) covering memory, agent loops, security hardening, endpoints, and CLI commands.
+- **3,976 Automated Tests**: 3,976 tests in 293 test files (`pytest --collect-only -q`) covering memory, agent loops, security hardening, endpoints, and CLI commands.
 - **Tiered Model Economics**: Routing runs on the smallest Nemotron model; per-call token cost is priced in `backend/config.py` and logged for the `/api/telemetry` summary.
 - **Zero-Friction Evaluation**: Judges can use the live web app with an automatic anonymous guest session, with no account or API key.
 - **ChatGPT-Quality UX**: Complete chat management with sidebar context menus and instant shareable public links.
