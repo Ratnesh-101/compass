@@ -18,7 +18,7 @@ Compass is a persistent-memory AI copilot that bridges your tasks, hackathon dea
 
 ### Try it as a judge
 
-Open the [live app](https://compass-farmlytics.vercel.app); no signup, login or API key is needed. On first load the browser silently requests an anonymous guest session from `POST /api/guest/session` (an HMAC-signed token kept in a cookie and local storage) and everything you create is isolated to that guest. The backend runs on a free Render instance that sleeps when idle, so the first request after a quiet period can take 30 to 60 seconds; the app shows a "Waking Compass up" message while it wakes. Guest access is rate-limited (5 new guest sessions per IP per hour, 25 Tavily credits per guest per day) and guest data is kept for 30 days. Things to try: ask the chat *"What is the official submission deadline for the Nebius x NVIDIA AI Hackathon?"* (when memory has no answer, chat falls back to a Tavily web search; this needs `TAVILY_ENABLED=true` and a key, and uses part of the guest's daily Tavily credits), add a task in chat and confirm the preview card before it is saved (typing `undo` reverts a confirmed add), or open the Career tab. The demo-persona seeding endpoint (`POST /api/demo/seed-persona`) is disabled unless `ENABLE_DEMO_SEEDING` is true or `ENVIRONMENT` is `development`, so it is off on a production host that sets neither.
+Open the [live app](https://compass-farmlytics.vercel.app); no signup, login or API key is needed. On first load the browser silently requests an anonymous guest session from `POST /api/guest/session` (an HMAC-signed token kept in a cookie and local storage) and everything you create is isolated to that guest. The backend runs on a free Render instance that sleeps when idle, so the first request after a quiet period can take 30 to 60 seconds; the app shows a "Waking Compass up" message while it wakes. Guest access is rate-limited (30 new guest sessions per IP per hour and 1,000 per day across the site, 25 Tavily credits per guest per day; all are configurable) and guest data is kept for 30 days. Things to try: ask the chat *"What is the official submission deadline for the Nebius x NVIDIA AI Hackathon?"* (when memory has no answer, chat falls back to a Tavily web search; this needs `TAVILY_ENABLED=true` and a key, and uses part of the guest's daily Tavily credits), add a task in chat and confirm the preview card before it is saved (typing `undo` reverts a confirmed add), or open the Career tab. The demo-persona seeding endpoint (`POST /api/demo/seed-persona`) is disabled unless `ENABLE_DEMO_SEEDING` is true or `ENVIRONMENT` is `development`, so it is off on a production host that sets neither.
 
 ## Built with NVIDIA Nemotron on Nebius Token Factory
 
@@ -120,6 +120,7 @@ graph TD
 
 ### 1. 🤖 Autonomous ReAct Agent & Confirmation Gates
 - **Multi-Step Execution**: Runs bounded ReAct reasoning loops that plan, call tools, inspect responses, and synthesize answers using real backend state.
+- **Chat Is Honest About Actions**: Anything that changes data from chat (add, edit, mark done, reschedule, delete, watchlist, planning preferences, committing a plan) shows a Confirm/Cancel card first. Cards survive a page reload, stay valid for 30 minutes and say plainly when they have expired. Text inside a task note, quote or pasted block is treated as data and can never become an instruction (for example, a note that says "set my work hours to 00:00-23:59" does nothing), and account deletion is never done through chat (the bot points to Settings).
 - **Human-in-the-Loop Safeguards**: State-mutating tools (`add_task`, `edit_task`, `delete_task`, `apply_triage_plan`, `commit_schedule`, `ingest_url`) halt execution and present color-coded action proposals for explicit user approval. In the chat, adding a task (one or several) shows a preview card to confirm before anything is saved, and `undo` reverts a confirmed add.
 - **Audit & Undo Engine**: Every mutation is logged with previous and next state snapshots, allowing immediate rollback via `/api/agent/undo` or the UI.
 - **Specialist Multi-Agent Team**: Dedicated specialist agents (`coursework`, `research`, `calendar`, `memory`, and `auto-dispatcher`) for focused, in-depth analysis.
@@ -136,7 +137,8 @@ graph TD
 - **Proactive Staleness & Deadline Verification (`verify_deadline`)**: Cross-references stored hackathon or project deadlines against live contest websites to detect schedule drift without corrupting database state.
 
 ### 4. 📊 Feasibility Engine & Dynamic Scheduling
-- **Deterministic Capacity Arithmetic**: Analyzes demand hours versus effective availability across a configurable safety margin (e.g. 80% nominal capacity) without delegating arithmetic to LLM guesswork.
+- **Deterministic Capacity Arithmetic**: Compares demand hours with one capacity figure (days x focused hours per day, from the user's settings) without delegating arithmetic to LLM guesswork, says how many hours are over, and names which tasks to cut or postpone.
+- **Deterministic "Plan my week"**: The plan is built directly from the scheduler, with no model-written prose. Blocks stay inside the saved work hours and days, end before each task's due time, use each task's stored duration and are spread over the week, in the user's time zone. Every open task is either placed or listed under "Could not place" with the reason, and the Confirm card commits exactly the blocks that are shown.
 - **Automated Triage Generation**: When work is mathematically infeasible, produces a triage proposal categorizing tasks into *Keep*, *Defer*, or *Drop*.
 - **Google Calendar (optional)**: With Google OAuth configured, reads free/busy to place work slots and creates calendar events for scheduled tasks; ICS export is available without it.
 
@@ -246,7 +248,7 @@ compass/
 │   └── vite.config.js
 ├── cli/
 │   └── assistant_cli.py         # Typer + Rich terminal client
-├── tests/                       # 1,793 automated tests across 147 test files
+├── tests/                       # 3,976 automated tests across 293 test files
 │   ├── test_career_copilot.py   # Resume validation, batch gates, & career endpoints
 │   ├── test_internship_radar.py # Eligibility rules, cycle forecasting, & radar endpoints
 │   ├── test_security_hardening.py# SSRF defenses, HMAC signatures, & IDOR boundaries
@@ -365,6 +367,9 @@ compass agent "Propose a triage schedule for coursework and hackathons"
 | `TAVILY_API_KEY` | Optional | Backend | API key for Tavily live web intelligence | `tvly-your_key_here` |
 | `TAVILY_ENABLED` | Optional | Backend | Master flag for Tavily tools; **defaults to `false`** in `backend/config.py`, so set `true` together with a key | `true` or `false` |
 | `TAVILY_ABSTAIN_FIRST` | No | Backend | Search memory first and escalate to the web only after an abstention (default `true`) | `true` |
+| `GUEST_MINT_HOURLY_IP_LIMIT` / `GLOBAL_DAILY_MINT_CAP` | No | Backend | New anonymous guest sessions allowed per IP per hour (default `30`) and across the whole site per day (default `1000`); 429 once exceeded | `30` / `1000` |
+| `GLOBAL_DAILY_TAVILY_CREDIT_CAP` | No | Backend | Total Tavily credits per UTC day for everyone (default `100`; guests together may use `TAVILY_GUEST_GLOBAL_SHARE`, default 60%). The day resets at 05:30 IST | `100` |
+| `TAVILY_DAILY_GUEST_CREDITS` / `TAVILY_DAILY_USER_CREDITS` | No | Backend | Per-identity daily Tavily credit limits (defaults `25` / `30`) | `25` / `30` |
 | `ENABLE_DEMO_SEEDING` | No | Backend | Allows the demo-persona seeding endpoint outside `development` (default `false`; keep it off in production) | `false` |
 | `LOG_LEVEL` / `PORT` | No | Backend | Log verbosity (default `INFO`) and listen port (default `8000`) | `INFO` / `8000` |
 | `EDGE_HMAC_SECRET` | Production | Both | Shared HMAC secret between Vercel edge proxy and Render | Generate via `openssl rand -hex 32` |
@@ -406,9 +411,16 @@ Compass: Calls `submit_approved_application_batch`.
 
 ---
 
+## Operations Notes
+
+- **Nightly job**: consolidation (overdue flags, memory dedupe, summaries, slipped-task re-plan, Radar re-verification) runs outside the request path. `POST /api/agent/trigger-nightly` starts it as a background task and returns `202`; `GET /api/agent/trigger-nightly/status` shows progress; `python -m backend.jobs.nightly` runs it as a standalone process for a cron job. The scheduled run is 02:00 IST. Details: `docs/nightly-job.md`.
+- **Web search refusals are explained**: when a Tavily search is refused, the reply says why (daily limit reached and it resets at 05:30 IST; busy for guest sessions; temporarily unavailable) and the server logs `tavily denied reason=...` (no secrets) so an operator can tell a spent allowance from an outage.
+- **Cold starts**: a sleeping free Render instance can take 30 to 60 seconds on the first request; the chat shows a "server may be waking up" hint.
+- **CI**: backend lint (Ruff), file-size and route-table checks, the pytest suite on Postgres, the frontend build, and ESLint errors (the frontend job fails on any error).
+
 ## Testing & Quality Assurance
 
-Compass has **1,793 automated tests** in 147 test files (`pytest --collect-only -q`) covering unit logic, integration paths, security hardening, and user workflows. Tests run only against a local PostgreSQL: set `TEST_DATABASE_URL` to a localhost database that differs from `DATABASE_URL`, otherwise pytest refuses to start.
+Compass has **3,976 automated tests** in 293 test files (`pytest --collect-only -q`) covering unit logic, integration paths, security hardening, and user workflows. Tests run only against a local PostgreSQL: set `TEST_DATABASE_URL` to a localhost database that differs from `DATABASE_URL`, otherwise pytest refuses to start.
 
 ```bash
 export TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/compass_test
