@@ -196,7 +196,7 @@ async def search(
     return resp
 
 
-async def extract(urls: List[str], extract_depth: str = "basic") -> Dict[str, Any]:
+async def extract(urls: List[str], extract_depth: str = "basic", operation: str = "extract") -> Dict[str, Any]:
     """Pull clean content from known URLs via Tavily Extract. Max 20 URLs per call."""
     if not tavily_available():
         raise RuntimeError("Tavily is disabled or unconfigured")
@@ -205,7 +205,7 @@ async def extract(urls: List[str], extract_depth: str = "basic") -> Dict[str, An
     target_urls = urls[:20]
     rate = 2 if extract_depth == "advanced" else 1
     reserved = math.ceil(len(target_urls) / 5) * rate if target_urls else 0
-    reservation = await reserve_tavily_credits(reserved, "extract")  # raises before any spend
+    reservation = await reserve_tavily_credits(reserved, operation)  # raises before any spend
     try:
         client = _get_client()
         resp = await asyncio.wait_for(

@@ -775,9 +775,9 @@ def test_tavily_usage_cap_constants():
     )
 
     settings = Settings()
-    assert settings.GLOBAL_DAILY_TAVILY_CREDIT_CAP == 100
+    assert settings.GLOBAL_DAILY_TAVILY_CREDIT_CAP == 28
     assert MAX_RUN_TAVILY_CREDITS == 6
-    assert MAX_DAILY_USER_TAVILY_CREDITS == 30
-    assert MAX_DAILY_GUEST_TAVILY_CREDITS == 25
+    assert MAX_DAILY_USER_TAVILY_CREDITS == 10
+    assert MAX_DAILY_GUEST_TAVILY_CREDITS == 5
 
 

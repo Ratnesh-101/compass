@@ -24,6 +24,7 @@ import httpx  # noqa: F401  (kept so tests can patch radar_verifier.httpx)
 
 from backend.models_radar import OpportunityStatus
 from backend.services.security import is_safe_url, safe_http_get_with_url
+from backend.services.budgets import radar_tavily_allowed
 from backend.services.tavily import (
     extract as tavily_extract,
     fence_web_content,
@@ -331,9 +332,9 @@ async def verify_opportunity_status(
     verification_method = "http_direct"
 
     # Step 1: Attempt extraction via Tavily Extract if enabled
-    if tavily_available():
+    if tavily_available() and await radar_tavily_allowed():
         try:
-            res = await tavily_extract(urls=[application_url])
+            res = await tavily_extract(urls=[application_url], operation="extract_radar")
             results = res.get("results", [])
             if results and results[0].get("raw_content"):
                 content_text = results[0]["raw_content"]
