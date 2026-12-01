@@ -115,3 +115,22 @@ async def test_all_listings_hides_boards_unless_show_unverified(monkeypatch):
     assert [o.id for o in shown.opportunities] == [1, 2]
 
 
+
+
+@pytest.mark.asyncio
+async def test_total_and_has_more_describe_what_can_be_paged(monkeypatch):
+    """The DB total counts hidden aggregator pages; Load more must not promise pages that come back empty."""
+    from backend.routers import radar as router
+
+    boards = [_opp(100 + i, f"Glassdoor | {i} startup internships jobs", url=f"https://www.glassdoor.com/Job/x{i}-jobs-SRCH.htm",
+                   company=f"Glassdoor{i}") for i in range(30)]
+    real = [_opp(i, "Software Engineer Intern", url=f"https://careers.acme.com/jobs/{i}", company=f"Acme{i}") for i in range(1, 6)]
+    monkeypatch.setattr(router, "_get_or_create_user_id", lambda request: "u1")
+    monkeypatch.setattr(router, "get_user_opportunity_profile", AsyncMock(return_value=PROFILE))
+    monkeypatch.setattr(router, "get_all_opportunities", AsyncMock(return_value=(boards + real, 35)))
+    kw = dict(request=SimpleNamespace(), status=None, category=None, employer_type=None, work_arrangement=None,
+              country=None, search=None, india_only=True, verified_only=False, recent_24h=False, page_size=20)
+    first = await router.list_opportunities_endpoint(page=1, **kw)
+    assert len(first.opportunities) == 5
+    assert first.total == 5
+    assert first.has_more is False

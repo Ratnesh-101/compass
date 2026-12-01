@@ -188,6 +188,9 @@ async def list_opportunities_endpoint(
     if technical:
         # Stable sort: the stored order is kept, HR/payroll/talent roles move after the technical ones.
         enriched.sort(key=lambda o: (is_aggregator_listing(o), role_fit_weight(o, profile)))
+        # The whole candidate set is in memory: the total and "has more" must describe what can really be paged
+        # (hidden duplicates, aggregator pages and out-of-scope rows are not counted), or Load more ends empty.
+        total = len(enriched)
         start = (page - 1) * page_size
         enriched = enriched[start:start + page_size]
     return OpportunitiesListResponse(
