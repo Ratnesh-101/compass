@@ -226,6 +226,13 @@ def _no_live_company_boards(monkeypatch):
 
     monkeypatch.setattr(radar_ats, "fetch_ats_opportunities", _none)
 
+    # Same for the extra India sources (Oracle Recruiting Cloud, Amazon Jobs, official programme records).
+    try:
+        import backend.services.radar_india_extra as radar_india_extra
+    except ImportError:
+        return
+    monkeypatch.setattr(radar_india_extra, "fetch_extra_india_opportunities", _none)
+
 
 # Reset career_github module-level state so tests don't leak rate-limit/cache state.
 @pytest.fixture(autouse=True)
