@@ -55,15 +55,15 @@ export default function CareerCopilot({ isDarkMode, onToggleDarkMode }) {
     const key = typeof section === 'string' ? section : null
     setResumeFocus((prev) => ({ section: key, nonce: prev.nonce + 1 }))
     setActiveSubTab('resumes')
-  }, [])
+  }, [setActiveSubTab])
 
   const handleNavigateToApplications = useCallback(() => {
     setActiveSubTab('applications')
-  }, [])
+  }, [setActiveSubTab])
 
   const handleNavigateToRadar = useCallback(() => {
     setActiveSubTab('radar')
-  }, [])
+  }, [setActiveSubTab])
 
   const handleOpenProfileModal = useCallback(() => setIsProfileModalOpen(true), [])
   const handleCloseProfileModal = useCallback(() => setIsProfileModalOpen(false), [])

@@ -1,14 +1,10 @@
 import React from 'react'
 import {
   Plus,
-  Sparkles,
-  Cpu,
   ShieldCheck,
   AlertTriangle,
   X,
   ArrowLeft,
-  Loader2,
-  Check,
   BookOpen
 } from 'lucide-react'
 import DarkModeToggle from '../DarkModeToggle'
@@ -19,9 +15,6 @@ export default function TimelineHeader({
   onSelectDomain,
   darkMode,
   toggleDark,
-  onOpenTelemetry,
-  onVerifyAll,
-  verifyingDeadlines,
   onOpenNewTask,
   onOpenAbout,
   verificationSummary,

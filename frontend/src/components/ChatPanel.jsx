@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
 import useRevealHold from '../hooks/useRevealHold'
 import { mergeContinuation, buildAssistantMessage } from '../utils/chatMessages'
 import {
@@ -112,9 +112,12 @@ export default function ChatPanel({
   const activeRequestIdRef = useRef(0)
   const { streamDone, holdFinal, flushPendingFinal, cancelRevealHold } = useRevealHold(activeRequestIdRef)
   const autoReopenedRef = useRef(false)
+  const convIdRef = useRef(conversationId); convIdRef.current = conversationId
+  const initPromptRef = useRef(initialPrompt); initPromptRef.current = initialPrompt
+  const reopenMostRecentRef = useRef(null)
 
   // Load past conversations and memory overview on mount & drawer open
-  const loadHistoryData = async (isInitialMount = false) => {
+  const loadHistoryData = useCallback(async (isInitialMount = false) => {
     setLoadingHistory(true)
     try {
       const [convs, mem, facts, parked] = await Promise.all([
@@ -130,9 +133,9 @@ export default function ChatPanel({
         })
         setPastConversations(sorted)
         // N-022: Automatically reopen the most recent conversation after page refresh
-        if (isInitialMount && !autoReopenedRef.current && !conversationId && sorted.length > 0 && (!initialPrompt || !initialPrompt.trim())) {
+        if (isInitialMount && !autoReopenedRef.current && !convIdRef.current && sorted.length > 0 && (!initPromptRef.current || !initPromptRef.current.trim())) {
           autoReopenedRef.current = true
-          handleSelectPastChat(sorted[0].id)
+          reopenMostRecentRef.current?.(sorted)
         }
       }
       if (mem) {
@@ -159,17 +162,17 @@ export default function ChatPanel({
     } finally {
       setLoadingHistory(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
     loadHistoryData(true)
-  }, [])
+  }, [loadHistoryData])
 
   useEffect(() => {
     if (showHistoryDrawer) {
       loadHistoryData()
     }
-  }, [showHistoryDrawer])
+  }, [showHistoryDrawer, loadHistoryData])
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -527,6 +530,7 @@ export default function ChatPanel({
   const handleForgetAllFacts = async () => {
     if (await deleteAllProfileFacts()) { setProfileFacts({}); showToast('All personal facts forgotten') }
   }
+  reopenMostRecentRef.current = (sorted) => handleSelectPastChat(sorted[0].id)
 
   const handleSelectPastPlan = (plan) => {
     setMessages(prev => [

@@ -38,7 +38,7 @@ import { fetchSchedulingPreferences } from '../api/calendarApi'
 import { ProposedPlanModal, QuickConnectModal, IcsExportModal } from './calendar/CalendarModals'
 import DarkModeToggle from './DarkModeToggle'
 import { syncResultBanner, syncErrorBanner, commitResultBanner, reactiveResultBanner, availabilityNote } from '../utils/scheduleHonesty'
-import { getUserTimeZone, zonedDateKey, zonedMinutes, workingWindowLabel } from '../utils/userTimezone'
+import { getUserTimeZone, zonedDateKey, zonedMinutes } from '../utils/userTimezone'
 import { summarizeIcsExport } from '../utils/icsExport'
 
 const DOMAIN_STYLES = {

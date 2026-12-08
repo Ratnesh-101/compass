@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { getCalendarExportUrl, quickConnectUser, fetchCalendarStatus, downloadAuthedFile } from '../../api/client'
 
 import { Zap, X, Check, Calendar, Download, ExternalLink } from 'lucide-react'
