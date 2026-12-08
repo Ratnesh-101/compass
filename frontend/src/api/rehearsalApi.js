@@ -44,6 +44,7 @@ export async function fetchRehearsalOptions({
   domain = null,
   includeDemo = false,
   constraints = {},
+  rulesText = '',
 } = {}) {
   const tz = getUserTimeZone()
   const params = new URLSearchParams({ tz })
@@ -64,6 +65,9 @@ export async function fetchRehearsalOptions({
   if (domain && domain !== 'all') {
     payload.domain = domain
   }
+  if (typeof rulesText === 'string' && rulesText.trim()) {
+    payload.rules_text = rulesText.trim()
+  }
 
   const res = await fetchWithGuestRetry(`${API_BASE}/api/rehearsal/options?${params.toString()}`, {
     method: 'POST',
@@ -74,6 +78,57 @@ export async function fetchRehearsalOptions({
 
   if (!res.ok) {
     throw await parseRehearsalError(res, 'Could not find rehearsal fixes')
+  }
+  return await res.json()
+}
+
+export async function applyRehearsalOption({
+  edits = [],
+  constraints = {},
+  optionId = null,
+} = {}) {
+  const tz = getUserTimeZone()
+  const params = new URLSearchParams({ tz })
+  const payload = {
+    edits: Array.isArray(edits) ? edits : [],
+    constraints: {
+      latest_end_time: constraints.latest_end_time || constraints.latestEndTime || '22:00',
+      protected_task_ids: Array.isArray(constraints.protected_task_ids ?? constraints.protectedTaskIds)
+        ? (constraints.protected_task_ids ?? constraints.protectedTaskIds)
+        : [],
+      allow_weekends: constraints.allow_weekends ?? constraints.allowWeekends ?? true,
+      allow_postpone: constraints.allow_postpone ?? constraints.allowPostpone ?? true,
+    },
+    tz,
+  }
+  if (optionId) {
+    payload.option_id = optionId
+  }
+
+  const res = await fetchWithGuestRetry(`${API_BASE}/api/rehearsal/apply?${params.toString()}`, {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+    timeoutMs: 20000,
+  })
+
+  if (!res.ok) {
+    throw await parseRehearsalError(res, 'Could not apply rehearsal fix')
+  }
+  return await res.json()
+}
+
+export async function undoRehearsalApply({ auditLogId = null } = {}) {
+  const payload = auditLogId != null ? { audit_log_id: auditLogId } : {}
+  const res = await fetchWithGuestRetry(`${API_BASE}/api/rehearsal/undo`, {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+    timeoutMs: 20000,
+  })
+
+  if (!res.ok) {
+    throw await parseRehearsalError(res, 'Could not undo rehearsal fix')
   }
   return await res.json()
 }

@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react'
-import { Sparkles, Lock, Unlock, AlertTriangle, RefreshCw, Info, ArrowRight } from 'lucide-react'
+import { Sparkles, Lock, Unlock, AlertTriangle, RefreshCw, Info, ArrowRight, Check } from 'lucide-react'
 import { SkeletonRegion, SkeletonBlock, SkeletonText } from '../Skeleton'
 import { formatOptionCards, getOptionsPanelState } from '../../utils/rehearsal'
+import RehearsalRulesBar from './RehearsalRulesBar'
 
 export default function RehearsalOptionsPanel({
   data,
@@ -12,6 +13,16 @@ export default function RehearsalOptionsPanel({
   loading,
   error,
   stale,
+  rulesText = '',
+  onChangeRulesText,
+  chips = [],
+  onRemoveChip,
+  unparsedFragments = [],
+  question = null,
+  questionCandidates = [],
+  onSelectQuestionCandidate,
+  onDismissQuestion,
+  onRequestApply,
 }) {
   const panelState = useMemo(
     () => getOptionsPanelState({ loading, error, optionsData }),
@@ -88,6 +99,20 @@ export default function RehearsalOptionsPanel({
         <legend style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text-primary)', padding: '0 6px' }}>
           Your rules
         </legend>
+
+        <RehearsalRulesBar
+          rulesText={rulesText}
+          onChangeRulesText={onChangeRulesText}
+          onSubmitRules={onFindFixes}
+          chips={chips}
+          onRemoveChip={onRemoveChip}
+          unparsedFragments={unparsedFragments}
+          question={question}
+          questionCandidates={questionCandidates}
+          onSelectCandidate={onSelectQuestionCandidate}
+          onDismissQuestion={onDismissQuestion}
+          loading={loading}
+        />
 
         <div className="rehearsal-constraints-grid">
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -290,8 +315,19 @@ export default function RehearsalOptionsPanel({
                 ))}
               </ul>
 
-              <div className="helper-text" style={{ fontSize: '11.5px', marginTop: 'auto', paddingTop: '6px', borderTop: '1px solid var(--border)' }}>
-                Preview only — nothing is applied yet.
+              <div style={{ marginTop: 'auto', paddingTop: '8px', borderTop: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                <span className="helper-text" style={{ fontSize: '11.5px' }}>
+                  Preview only — nothing is applied yet.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onRequestApply?.(card)}
+                  className="btn-primary-amber"
+                  style={{ minHeight: '44px', minWidth: '44px', fontSize: '13px' }}
+                >
+                  <Check size={15} strokeWidth={2} aria-hidden="true" />
+                  <span>Apply this fix</span>
+                </button>
               </div>
             </li>
           ))}

@@ -2791,3 +2791,111 @@ html.dark .rehearsal-day-card--break-emphasis {
     text-align: left;
   }
 }
+
+/* Week Rehearsal Week 5: Director rules bar, removable chips, confirm dialog, undo banner */
+.rehearsal-rules-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rehearsal-rules-input {
+  flex: 1 1 260px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.rehearsal-rules-input:focus-visible,
+.rehearsal-rule-chip-remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.rehearsal-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rehearsal-rule-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding-left: 12px;
+  padding-right: 2px;
+  border-radius: var(--radius-chip);
+  border: 1px solid var(--amber-text);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.rehearsal-rule-chip-label {
+  line-height: 1.3;
+}
+
+.rehearsal-rule-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: var(--radius-chip);
+  cursor: pointer;
+}
+
+.rehearsal-rule-chip-remove:hover {
+  color: var(--text-primary);
+  background: var(--bg-card-soft);
+}
+
+.rehearsal-question-box {
+  padding: 12px 14px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--amber-text);
+  background: var(--bg-card);
+}
+
+.rehearsal-apply-result {
+  padding: 12px 16px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+}
+
+.rehearsal-apply-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.rehearsal-apply-dialog {
+  width: min(540px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 20px 22px;
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.25);
+}
+
+.rehearsal-apply-dialog:focus {
+  outline: none;
+}

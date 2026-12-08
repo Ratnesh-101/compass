@@ -13,20 +13,27 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from backend.dependencies import Identity, rate_limit, require_identity
 from backend.memory import structured
 from backend.memory.db import get_pool
 from backend.memory.task_events import list_task_events
+from backend.routers.rehearsal_mutations import (
+    RehearsalConstraintsBody,
+    router as rehearsal_mutations_router,
+)
 from backend.services.calendar import get_calendar_freebusy
 from backend.services.cognitive_conflicts import estimate_task_effort_hours
 from backend.services.ownership import scope_owner
 from backend.services.rehearsal_calibration import calibrate_overrun_priors
+from backend.services.rehearsal_director import (
+    MAX_RULES_TEXT_CHARS,
+    RuleParseResult,
+    parse_rules_with_director,
+)
 from backend.services.rehearsal_search import (
-    DEFAULT_LATEST_END_TIME,
     RehearsalConstraints,
-    parse_hhmm,
     search_rehearsal_options,
 )
 from backend.services.rehearsal_sim import (
@@ -45,6 +52,7 @@ from backend.services.user_timezone import resolve_timezone_name
 logger = logging.getLogger("compass.routers.rehearsal")
 
 router = APIRouter(prefix="/api/rehearsal", tags=["rehearsal"])
+router.include_router(rehearsal_mutations_router)
 
 _REHEARSAL_STATUSES = frozenset({"open", "in_progress"})
 _HORIZON_DAYS = 7
@@ -62,23 +70,6 @@ class RehearsalRunBody(BaseModel):
     include_demo: bool = False
 
 
-class RehearsalConstraintsBody(BaseModel):
-    """Validated search constraints. Unknown fields are rejected."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    latest_end_time: str = Field(default=DEFAULT_LATEST_END_TIME, max_length=5)
-    protected_task_ids: List[int] = Field(default_factory=list, max_length=200)
-    allow_weekends: bool = True
-    allow_postpone: bool = True
-
-    @field_validator("latest_end_time")
-    @classmethod
-    def _validate_latest_end_time(cls, value: str) -> str:
-        parsed = parse_hhmm(value)
-        return f"{parsed.hour:02d}:{parsed.minute:02d}"
-
-
 class RehearsalOptionsBody(BaseModel):
     """Validated fix-options search payload. Caller identity always comes from credentials."""
 
@@ -90,6 +81,7 @@ class RehearsalOptionsBody(BaseModel):
     domain: Optional[str] = Field(default=None, max_length=32)
     include_demo: bool = False
     constraints: RehearsalConstraintsBody = Field(default_factory=RehearsalConstraintsBody)
+    rules_text: Optional[str] = Field(default=None, max_length=MAX_RULES_TEXT_CHARS)
 
 
 def _prepare_task_for_rehearsal(task: Dict[str, Any]) -> Dict[str, Any]:
@@ -315,12 +307,26 @@ async def search_rehearsal_options_endpoint(
             seen_protected.add(tid)
             scoped_protected.append(tid)
 
-    constraints = RehearsalConstraints(
+    base_constraints = RehearsalConstraints(
         latest_end_time=req.constraints.latest_end_time,
         protected_task_ids=tuple(scoped_protected),
         allow_weekends=req.constraints.allow_weekends,
         allow_postpone=req.constraints.allow_postpone,
     )
+
+    if req.rules_text and req.rules_text.strip():
+        parsed_rules = await parse_rules_with_director(
+            req.rules_text,
+            ctx["considered_tasks"],
+            base_constraints=base_constraints,
+            identity_id=ident.id,
+            is_guest=bool(ident.is_guest),
+            is_admin=bool(ident.is_admin),
+        )
+    else:
+        parsed_rules = RuleParseResult(constraints=base_constraints)
+
+    constraints = parsed_rules.constraints
 
     search_result = await asyncio.to_thread(
         search_rehearsal_options,
@@ -342,4 +348,12 @@ async def search_rehearsal_options_endpoint(
         horizon_days=_HORIZON_DAYS,
     )
 
-    return {**_common_response_fields(ctx), **search_result}
+    return {
+        **_common_response_fields(ctx),
+        **search_result,
+        "chips": parsed_rules.chips,
+        "unparsed_fragments": parsed_rules.unparsed_fragments,
+        "question": parsed_rules.question,
+        "question_candidates": parsed_rules.question_candidates,
+        "question_fragment": parsed_rules.question_fragment,
+    }

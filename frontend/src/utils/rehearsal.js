@@ -407,6 +407,7 @@ export function formatOptionCards(optionsResponse, fallbackRunData = null) {
     return {
       optionId: opt.option_id || `opt-${idx + 1}`,
       editCount: Number(opt.edit_count) || edits.length,
+      rawEdits: edits,
       edits: edits.map((e, eIdx) => ({
         key: `${e.type || 'edit'}-${eIdx}`,
         type: e.type || 'edit',
