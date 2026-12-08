@@ -471,6 +471,24 @@ async def check_slipped_schedules(conn: asyncpg.Connection, pool: Any = None, dr
     }
 
 
+async def score_rehearsal_forecasts(conn: asyncpg.Connection, dry_run: bool = False) -> dict:
+    """Idempotently resolve stored rehearsal forecasts whose task deadlines have passed."""
+    has_table = await conn.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'rehearsals')"
+    )
+    if not has_table:
+        return {"checked": 0, "resolved": 0, "skipped_pending": 0}
+    from backend.memory.rehearsals import resolve_pending_rehearsals
+    res = await resolve_pending_rehearsals(conn, owner_id=None, dry_run=dry_run)
+    logger.info(
+        "  [Rehearsal] %s %d/%d pending forecast(s).",
+        "[DRY-RUN] Would resolve" if dry_run else "Resolved",
+        res["resolved"],
+        res["checked"],
+    )
+    return res
+
+
 # ---------------------------------------------------------------------------
 # Main Orchestrator
 # ---------------------------------------------------------------------------
@@ -522,6 +540,8 @@ async def run_consolidation(
         await asyncio.sleep(0)
         slipped_res = await check_slipped_schedules(conn, pool=pool, dry_run=dry_run)
         await asyncio.sleep(0)
+        rehearsal_res = await score_rehearsal_forecasts(conn, dry_run=dry_run)
+        await asyncio.sleep(0)
 
         # Cleanup stale rate limit buckets and expired guest sessions
         from backend.services.rate_limiter import cleanup_stale_rate_limit_buckets
@@ -563,6 +583,7 @@ async def run_consolidation(
         if proactive_res:
             logger.info(f"  • Proactive agent run    : {proactive_res.get('status')} ({proactive_res.get('run_id')})")
         logger.info(f"  • Slipped tasks detected : {slipped_res.get('slipped_count')}")
+        logger.info(f"  • Rehearsals resolved    : {rehearsal_res.get('resolved', 0)}")
         logger.info("=" * 60)
 
         consolidate_status = "failed" if (radar_sync_error and not dry_run) else "completed"
@@ -576,6 +597,7 @@ async def run_consolidation(
             "stale_conversations_rolled_up": archived_count,
             "proactive_nightly_run": proactive_res,
             "slipped_schedules": slipped_res,
+            "rehearsals_resolved": rehearsal_res,
             "purged_tasks": purged_tasks,
             "purged_pending": purged_pending,
             # Backwards compatibility aliases

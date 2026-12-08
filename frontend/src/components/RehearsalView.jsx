@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react'
+import React, { useState, useMemo, useCallback, useEffect } from 'react'
 import { Play, AlertTriangle, Calendar, RefreshCw, RotateCcw, CheckCircle2 } from 'lucide-react'
 import DarkModeToggle from './DarkModeToggle'
 import { SkeletonRegion, SkeletonBlock, SkeletonText } from './Skeleton'
@@ -7,11 +7,13 @@ import RehearsalTimeline from './rehearsal/RehearsalTimeline'
 import RehearsalRiskList from './rehearsal/RehearsalRiskList'
 import RehearsalOptionsPanel from './rehearsal/RehearsalOptionsPanel'
 import RehearsalApplyDialog from './rehearsal/RehearsalApplyDialog'
+import RehearsalAccuracySection from './rehearsal/RehearsalAccuracySection'
 import {
   runWeekRehearsal,
   fetchRehearsalOptions,
   applyRehearsalOption,
   undoRehearsalApply,
+  fetchRehearsalHistory,
 } from '../api/client'
 import {
   DEFAULT_REHEARSAL_CONSTRAINTS,
@@ -55,6 +57,26 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
   const [applyResult, setApplyResult] = useState(null)
   const [undoLoading, setUndoLoading] = useState(false)
   const [undoError, setUndoError] = useState(null)
+  const [historyData, setHistoryData] = useState(null)
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState(null)
+
+  const loadHistory = useCallback(async () => {
+    setHistoryLoading(true)
+    setHistoryError(null)
+    try {
+      const res = await fetchRehearsalHistory({ limit: 20 })
+      setHistoryData(res)
+    } catch (err) {
+      setHistoryError(err?.message || 'Could not load forecast history.')
+    } finally {
+      setHistoryLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadHistory()
+  }, [loadHistory])
 
   const executeRehearsalRun = useCallback(async ({ preserveApplyBanner = false, runs = 200, seed = 42 } = {}) => {
     setLoading(true)
@@ -69,12 +91,13 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
     try {
       const result = await runWeekRehearsal({ runs, seed })
       setData(result)
+      loadHistory()
     } catch (err) {
       setError(err?.message || 'Could not complete the rehearsal. Please try again.')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [loadHistory])
 
   const handleRunRehearsal = useCallback(async () => {
     await executeRehearsalRun({ preserveApplyBanner: false, runs: 200, seed: 42 })
@@ -445,6 +468,13 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
             )}
           </>
         )}
+
+        <RehearsalAccuracySection
+          historyData={historyData}
+          loading={historyLoading}
+          error={historyError}
+          onRefresh={loadHistory}
+        />
       </div>
 
       <RehearsalApplyDialog

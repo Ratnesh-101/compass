@@ -132,3 +132,17 @@ export async function undoRehearsalApply({ auditLogId = null } = {}) {
   }
   return await res.json()
 }
+
+export async function fetchRehearsalHistory({ limit = 20 } = {}) {
+  const params = new URLSearchParams({ limit: String(limit) })
+  const res = await fetchWithGuestRetry(`${API_BASE}/api/rehearsal/history?${params.toString()}`, {
+    method: 'GET',
+    headers: getAuthHeaders(),
+    timeoutMs: 15000,
+  })
+
+  if (!res.ok) {
+    throw await parseRehearsalError(res, 'Could not load rehearsal history')
+  }
+  return await res.json()
+}

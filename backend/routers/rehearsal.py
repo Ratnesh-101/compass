@@ -18,6 +18,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.dependencies import Identity, rate_limit, require_identity
 from backend.memory import structured
 from backend.memory.db import get_pool
+from backend.memory.rehearsals import (
+    list_owner_rehearsals,
+    resolve_pending_rehearsals,
+    upsert_rehearsal_forecast,
+)
 from backend.memory.task_events import list_task_events
 from backend.routers.rehearsal_mutations import (
     RehearsalConstraintsBody,
@@ -32,6 +37,7 @@ from backend.services.rehearsal_director import (
     RuleParseResult,
     parse_rules_with_director,
 )
+from backend.services.rehearsal_scoring import summarize_calibration_history
 from backend.services.rehearsal_search import (
     RehearsalConstraints,
     search_rehearsal_options,
@@ -249,6 +255,19 @@ def _common_response_fields(ctx: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+async def _persist_rehearsal_forecast(ident: Identity, sim_result: Dict[str, Any]) -> None:
+    pool = await get_pool()
+    if not pool:
+        return
+    async with pool.acquire() as conn:
+        await upsert_rehearsal_forecast(
+            conn,
+            owner_id=ident.id,
+            is_guest=bool(ident.is_guest),
+            sim_result=sim_result,
+        )
+
+
 @router.post("/run", dependencies=[Depends(rate_limit)])
 async def run_rehearsal_endpoint(
     body: Optional[RehearsalRunBody] = None,
@@ -280,7 +299,36 @@ async def run_rehearsal_endpoint(
         horizon_days=_HORIZON_DAYS,
     )
 
+    try:
+        await _persist_rehearsal_forecast(ident, sim_result)
+    except Exception as exc:
+        logger.warning("Failed to store rehearsal forecast for %s: %s", ident.id, exc)
+
     return {**_common_response_fields(ctx), **sim_result}
+
+
+@router.get("/history", dependencies=[Depends(rate_limit)])
+async def rehearsal_history_endpoint(
+    limit: int = Query(default=20, ge=1, le=50),
+    ident: Identity = Depends(require_identity),
+) -> Dict[str, Any]:
+    """Return the caller's stored rehearsal forecasts and calibration summary."""
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+
+    owner_id = ident.id.strip().lower()
+    async with pool.acquire() as conn:
+        await resolve_pending_rehearsals(conn, owner_id=owner_id, dry_run=False)
+        data = await list_owner_rehearsals(conn, owner_id, limit=limit)
+
+    summary = summarize_calibration_history(data["resolved_forecasts"])
+    return {
+        "status": "ok",
+        "forecasts": data["forecasts"],
+        "total_forecasts": data["total_forecasts"],
+        "calibration_summary": summary,
+    }
 
 
 @router.post("/options", dependencies=[Depends(rate_limit)])
