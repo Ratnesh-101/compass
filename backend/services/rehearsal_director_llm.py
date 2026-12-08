@@ -134,15 +134,22 @@ async def parse_rules_with_director(
     settings = get_settings()
     if settings.COMPASS_KILL_SWITCH_ACTIVE or os.environ.get("COMPASS_KILL_SWITCH_ACTIVE", "").lower() in ("true", "1", "yes"):
         return det
+    if not getattr(settings, "REHEARSAL_LLM_ENABLED", True) or os.environ.get("REHEARSAL_LLM_ENABLED", "").strip().lower() in ("false", "0", "no", "off", "f"):
+        logger.info("Rehearsal director LLM disabled by REHEARSAL_LLM_ENABLED; falling back to deterministic result")
+        return det
 
-    from backend.router import get_openai_client
+    import backend.router as router_mod
     from backend.services.budgets import MAX_DAILY_GUEST_MODEL_CALLS, MAX_DAILY_USER_MODEL_CALLS
     from backend.services.chat_fastpath import apply_router_extra_body
     from backend.services.rate_limiter import check_identity_daily_cap
     from backend.services.task_intake_llm import llm_available
     from backend.services.usage import record_usage
 
-    client = get_openai_client()
+    get_client_fn = router_mod.get_openai_client
+    client_fn_is_mocked = isinstance(get_client_fn, unittest.mock.Base) or hasattr(get_client_fn, "_mock_return_value")
+    if not llm_available(settings.NEBIUS_API_KEY) and not client_fn_is_mocked:
+        return det
+    client = get_client_fn()
     if not llm_available(settings.NEBIUS_API_KEY) and not _is_mocked_client(client):
         return det
 

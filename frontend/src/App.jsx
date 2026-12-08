@@ -893,6 +893,21 @@ export default function App() {
                 isDarkMode={theme === 'dark'}
                 onToggleDarkMode={toggleTheme}
                 onNavigateToTimeline={() => navigateTo('timeline', 'all')}
+                isDemoActive={isDemoActive}
+                resettingDemo={resettingDemo}
+                onResetDemo={handleResetDemo}
+                onSampleLoaded={() => {
+                  isDemoActiveRef.current = true
+                  setIsDemoActive(true)
+                  loadTasks(selectedDomainRef.current, true)
+                }}
+                hasOpenTasks={
+                  tasksSettled
+                    ? (allTasks.length > 0 ? allTasks : tasks).some(
+                        (t) => !['done', 'completed', 'cancelled'].includes(String(t?.status || 'open').toLowerCase())
+                      )
+                    : null
+                }
               />
             </React.Suspense>
           </TabErrorBoundary>

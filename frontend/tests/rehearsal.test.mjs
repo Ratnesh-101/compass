@@ -355,3 +355,33 @@ test('Week 4 Rehearsal options UI, API client, and responsive accessibility wiri
   assert.match(cssSrc, /\.rehearsal-protect-btn[\s\S]*?min-height:\s*44px/)
   assert.match(cssSrc, /@media \(max-width:\s*640px\)[\s\S]*?\.rehearsal-constraints-grid/)
 })
+
+test('Week 7 sample week wiring, include_demo parity, focus movement, aria-live, and 360px mobile safety', () => {
+  assert.equal(typeof client.loadRehearsalSampleWeek, 'function')
+
+  const apiSrc = readSrc('api/rehearsalApi.js')
+  assert.match(apiSrc, /\/api\/rehearsal\/sample/)
+
+  const appSrc = readSrc('App.jsx')
+  assert.match(appSrc, /<RehearsalView[\s\S]*?isDemoActive=\{isDemoActive\}/)
+  assert.match(appSrc, /<RehearsalView[\s\S]*?onSampleLoaded=/)
+
+  const viewSrc = readSrc('components/RehearsalView.jsx')
+  assert.match(viewSrc, /Load a sample week/)
+  assert.match(viewSrc, /loadRehearsalSampleWeek/)
+  assert.match(viewSrc, /includeDemo:\s*Boolean\(includeDemo\)/)
+  assert.match(viewSrc, /DemoDataBanner/)
+  assert.match(viewSrc, /resultsRef/)
+  assert.match(viewSrc, /aria-live="polite"/)
+  assert.match(viewSrc, /aria-live="assertive"/)
+  assert.match(viewSrc, /role="region"/)
+  assert.match(viewSrc, /rehearsal-page/)
+
+  const summarySrc = readSrc('components/rehearsal/RehearsalSummaryCards.jsx')
+  assert.match(summarySrc, /<h2[\s\S]*?All deadlines met/)
+  assert.match(summarySrc, /<h2[\s\S]*?Break day outlook/)
+
+  const cssSrc = readSrc('index.css')
+  assert.match(cssSrc, /\.rehearsal-page[\s\S]*?overflow-x:\s*hidden/)
+  assert.match(cssSrc, /\.rehearsal-summary-grid[\s\S]*?minmax\(min\(260px,\s*100%\),\s*1fr\)/)
+})

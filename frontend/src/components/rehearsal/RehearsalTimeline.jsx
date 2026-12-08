@@ -93,6 +93,7 @@ export default function RehearsalTimeline({ data, timelineDays, unplacedTasks })
         display: 'flex',
         flexDirection: 'column',
         gap: '14px',
+        minWidth: 0,
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
@@ -111,7 +112,7 @@ export default function RehearsalTimeline({ data, timelineDays, unplacedTasks })
               type="button"
               onClick={handlePlayOrReplay}
               className="btn-secondary"
-              style={{ minHeight: '44px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              style={{ minHeight: '44px', minWidth: '44px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             >
               <Play size={14} strokeWidth={1.8} aria-hidden="true" />
               <span>Play the week</span>
@@ -124,7 +125,7 @@ export default function RehearsalTimeline({ data, timelineDays, unplacedTasks })
               onClick={handlePause}
               className="btn-secondary"
               aria-pressed="true"
-              style={{ minHeight: '44px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              style={{ minHeight: '44px', minWidth: '44px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             >
               <Pause size={14} strokeWidth={1.8} aria-hidden="true" />
               <span>Pause</span>
@@ -136,7 +137,7 @@ export default function RehearsalTimeline({ data, timelineDays, unplacedTasks })
               type="button"
               onClick={handleResume}
               className="btn-secondary"
-              style={{ minHeight: '44px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              style={{ minHeight: '44px', minWidth: '44px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             >
               <Play size={14} strokeWidth={1.8} aria-hidden="true" />
               <span>Resume</span>
@@ -148,7 +149,7 @@ export default function RehearsalTimeline({ data, timelineDays, unplacedTasks })
               type="button"
               onClick={handlePlayOrReplay}
               className="btn-secondary"
-              style={{ minHeight: '44px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              style={{ minHeight: '44px', minWidth: '44px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             >
               <RotateCcw size={14} strokeWidth={1.8} aria-hidden="true" />
               <span>Replay</span>
@@ -160,7 +161,7 @@ export default function RehearsalTimeline({ data, timelineDays, unplacedTasks })
               type="button"
               onClick={handleShowAll}
               className="btn-secondary"
-              style={{ minHeight: '44px' }}
+              style={{ minHeight: '44px', minWidth: '44px' }}
             >
               Show full week
             </button>
@@ -229,9 +230,9 @@ export default function RehearsalTimeline({ data, timelineDays, unplacedTasks })
             >
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px' }}>
                 <div>
-                  <div style={{ fontSize: '13px', fontWeight: '600', color: day.isBreakDay && isRevealed ? 'var(--danger-text)' : 'var(--text-primary)' }}>
+                  <h3 style={{ fontSize: '13px', fontWeight: '600', margin: 0, color: day.isBreakDay && isRevealed ? 'var(--danger-text)' : 'var(--text-primary)' }}>
                     {day.weekday}
-                  </div>
+                  </h3>
                   <div style={{ fontSize: '12px', color: day.isBreakDay && isRevealed ? 'var(--danger-text)' : 'var(--text-muted)' }}>
                     {day.dateShort}
                   </div>
@@ -348,7 +349,7 @@ export default function RehearsalTimeline({ data, timelineDays, unplacedTasks })
                     </div>
                   </div>
                 </div>
-                <div style={{ fontSize: '12px', fontWeight: '600', color: 'var(--danger-text)', whiteSpace: 'nowrap' }}>
+                <div style={{ fontSize: '12px', fontWeight: '600', color: 'var(--danger-text)', overflowWrap: 'anywhere' }}>
                   {item.durationMinutes}m unplaced{item.partSummary ? ` (${item.partSummary})` : ''} · Due: {item.dueLabel}
                 </div>
               </li>

@@ -98,10 +98,10 @@ export default function RehearsalRulesBar({
 
       {question && (
         <div role="status" aria-live="polite" className="rehearsal-question-box">
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', minWidth: 0 }}>
             <HelpCircle size={17} strokeWidth={1.9} style={{ flexShrink: 0, marginTop: '2px', color: 'var(--amber-text)' }} aria-hidden="true" />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 }}>
-              <div style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-primary)' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-primary)', overflowWrap: 'anywhere' }}>
                 {question}
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>

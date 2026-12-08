@@ -178,6 +178,7 @@ KNOWN_ROUTE_METADATA = {
     ("/api/rehearsal/options", "POST"): ("require_identity + rate_limit", "Loads only caller's open/in-progress tasks, dependencies, and preferences (read-only); ignores foreign protected_task_ids", "tests/test_rehearsal_api.py::test_neg_post_rehearsal_options_isolation"),
     ("/api/rehearsal/apply", "POST"): ("require_identity + rate_limit", "Re-validates every edit against constraints and caller ownership in one transaction; records audit log", "tests/test_rehearsal_apply_undo.py::test_neg_post_rehearsal_apply_isolation"),
     ("/api/rehearsal/undo", "POST"): ("require_identity + rate_limit", "Restores previous values only for same owner and only if rows unchanged since apply", "tests/test_rehearsal_apply_undo.py::test_neg_post_rehearsal_undo_isolation"),
+    ("/api/rehearsal/sample", "POST"): ("require_identity + rate_limit", "Seeds 6 labelled demo tasks with dependencies for caller only when caller has no open tasks", "tests/test_rehearsal_sample.py::test_neg_post_rehearsal_sample_isolation"),
 }
 
 # ---------------------------------------------------------------------------
@@ -265,6 +266,7 @@ NEGATIVE_CROSS_IDENTITY_TESTS = {
     ("/api/rehearsal/options", "POST"): "tests/test_rehearsal_api.py::test_neg_post_rehearsal_options_isolation",
     ("/api/rehearsal/apply", "POST"): "tests/test_rehearsal_apply_undo.py::test_neg_post_rehearsal_apply_isolation",
     ("/api/rehearsal/undo", "POST"): "tests/test_rehearsal_apply_undo.py::test_neg_post_rehearsal_undo_isolation",
+    ("/api/rehearsal/sample", "POST"): "tests/test_rehearsal_sample.py::test_neg_post_rehearsal_sample_isolation",
 }
 
 USER_DATA_ROUTES = set(NEGATIVE_CROSS_IDENTITY_TESTS.keys())

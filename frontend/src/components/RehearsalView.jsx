@@ -1,6 +1,7 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react'
-import { Play, AlertTriangle, Calendar, RefreshCw, RotateCcw, CheckCircle2 } from 'lucide-react'
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react'
+import { Play, AlertTriangle, Calendar, RefreshCw, RotateCcw, CheckCircle2, Sparkles } from 'lucide-react'
 import DarkModeToggle from './DarkModeToggle'
+import DemoDataBanner from './DemoDataBanner'
 import { SkeletonRegion, SkeletonBlock, SkeletonText } from './Skeleton'
 import RehearsalSummaryCards from './rehearsal/RehearsalSummaryCards'
 import RehearsalTimeline from './rehearsal/RehearsalTimeline'
@@ -8,15 +9,16 @@ import RehearsalRiskList from './rehearsal/RehearsalRiskList'
 import RehearsalOptionsPanel from './rehearsal/RehearsalOptionsPanel'
 import RehearsalApplyDialog from './rehearsal/RehearsalApplyDialog'
 import RehearsalAccuracySection from './rehearsal/RehearsalAccuracySection'
+import { useRehearsalRulesState } from './rehearsal/useRehearsalRulesState'
 import {
   runWeekRehearsal,
   fetchRehearsalOptions,
   applyRehearsalOption,
   undoRehearsalApply,
   fetchRehearsalHistory,
+  loadRehearsalSampleWeek,
 } from '../api/client'
 import {
-  DEFAULT_REHEARSAL_CONSTRAINTS,
   buildConstraintsPayload,
   formatOddsRange,
   formatBreakDaySummary,
@@ -27,29 +29,29 @@ import {
   isWeekUnsafe,
   PRIOR_ESTIMATE_LABEL,
 } from '../utils/rehearsal'
-import {
-  mergeServerConstraints,
-  removeRuleChipFromConstraints,
-  stripChipFragmentFromRulesText,
-  formatApplyResultSummary,
-} from '../utils/rehearsalDirector'
+import { formatApplyResultSummary } from '../utils/rehearsalDirector'
 
-export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigateToTimeline }) {
+export default function RehearsalView({
+  isDarkMode,
+  onToggleDarkMode,
+  onNavigateToTimeline,
+  isDemoActive = false,
+  resettingDemo = false,
+  onResetDemo,
+  onSampleLoaded,
+  hasOpenTasks = null,
+}) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  const [constraints, setConstraints] = useState(DEFAULT_REHEARSAL_CONSTRAINTS)
-  const [optionsData, setOptionsData] = useState(null)
-  const [optionsLoading, setOptionsLoading] = useState(false)
-  const [optionsError, setOptionsError] = useState(null)
-  const [optionsStale, setOptionsStale] = useState(false)
-
-  const [rulesText, setRulesText] = useState('')
-  const [activeChips, setActiveChips] = useState([])
-  const [unparsedFragments, setUnparsedFragments] = useState([])
-  const [question, setQuestion] = useState(null)
-  const [questionCandidates, setQuestionCandidates] = useState([])
-  const [questionFragment, setQuestionFragment] = useState(null)
+  const [sampleLoading, setSampleLoading] = useState(false)
+  const [sampleError, setSampleError] = useState(null)
+  const {
+    constraints, optionsData, optionsLoading, setOptionsLoading, optionsError, setOptionsError,
+    optionsStale, rulesText, activeChips, unparsedFragments, question, questionCandidates,
+    resetOptions, resetParsedRules, applyServerOptionsResult, handleChangeConstraints,
+    handleChangeRulesText, handleRemoveChip, handleSelectQuestionCandidate, handleDismissQuestion,
+  } = useRehearsalRulesState()
 
   const [pendingApplyCard, setPendingApplyCard] = useState(null)
   const [applyLoading, setApplyLoading] = useState(false)
@@ -60,6 +62,11 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
   const [historyData, setHistoryData] = useState(null)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState(null)
+  const [statusAnnouncement, setStatusAnnouncement] = useState('')
+
+  const resultsRef = useRef(null)
+  const pendingFocusRef = useRef(false)
+  const wasDemoActiveRef = useRef(isDemoActive)
 
   const loadHistory = useCallback(async () => {
     setHistoryLoading(true)
@@ -78,77 +85,86 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
     loadHistory()
   }, [loadHistory])
 
-  const executeRehearsalRun = useCallback(async ({ preserveApplyBanner = false, runs = 200, seed = 42 } = {}) => {
-    setLoading(true)
-    setError(null)
-    setOptionsData(null)
-    setOptionsError(null)
-    setOptionsStale(false)
-    if (!preserveApplyBanner) {
+  const executeRehearsalRun = useCallback(
+    async ({ preserveApplyBanner = false, runs = 200, seed = 42, includeDemo = isDemoActive, moveFocus = true } = {}) => {
+      pendingFocusRef.current = Boolean(moveFocus)
+      setLoading(true)
+      setError(null)
+      setSampleError(null)
+      resetOptions()
+      if (!preserveApplyBanner) {
+        setApplyResult(null)
+        setUndoError(null)
+      }
+      setStatusAnnouncement('Running 200 week simulations.')
+      try {
+        const result = await runWeekRehearsal({ runs, seed, includeDemo: Boolean(includeDemo) })
+        setData(result)
+        if ((result?.total_open_tasks ?? 0) === 0) {
+          setStatusAnnouncement('No open tasks to rehearse.')
+        } else {
+          const oddsInfo = formatOddsRange(result.wilson_90, result.all_deadlines_met_probability, result.calibration)
+          const breakInfo = formatBreakDaySummary(result.most_likely_break_day, result.break_day_probabilities)
+          setStatusAnnouncement(
+            `Rehearsal complete. All deadlines met odds ${oddsInfo.text}. ${breakInfo.hasBreak ? `Most likely break day ${breakInfo.dayLabel} (${breakInfo.probText}).` : 'No break day expected.'}`
+          )
+        }
+        loadHistory()
+      } catch (err) {
+        setError(err?.message || 'Could not complete the rehearsal. Please try again.')
+        setStatusAnnouncement('')
+      } finally {
+        setLoading(false)
+      }
+    },
+    [isDemoActive, loadHistory, resetOptions]
+  )
+
+  useEffect(() => {
+    const wasDemo = wasDemoActiveRef.current
+    wasDemoActiveRef.current = isDemoActive
+    if (wasDemo && !isDemoActive) {
+      resetOptions()
+      resetParsedRules()
       setApplyResult(null)
-      setUndoError(null)
+      if (data) {
+        executeRehearsalRun({ preserveApplyBanner: false, runs: data.runs || 200, seed: data.seed ?? 42, includeDemo: false, moveFocus: false })
+      }
     }
-    try {
-      const result = await runWeekRehearsal({ runs, seed })
-      setData(result)
-      loadHistory()
-    } catch (err) {
-      setError(err?.message || 'Could not complete the rehearsal. Please try again.')
-    } finally {
-      setLoading(false)
+  }, [isDemoActive, data, executeRehearsalRun, resetOptions, resetParsedRules])
+
+  const viewState = useMemo(() => getRehearsalViewState({ loading, error, data }), [loading, error, data])
+
+  useEffect(() => {
+    if (!loading && pendingFocusRef.current && (viewState === 'ready' || viewState === 'empty' || viewState === 'error')) {
+      pendingFocusRef.current = false
+      const raf = window.requestAnimationFrame(() => {
+        resultsRef.current?.focus({ preventScroll: false })
+      })
+      return () => window.cancelAnimationFrame(raf)
     }
-  }, [loadHistory])
+    return undefined
+  }, [loading, viewState])
 
   const handleRunRehearsal = useCallback(async () => {
-    await executeRehearsalRun({ preserveApplyBanner: false, runs: 200, seed: 42 })
-  }, [executeRehearsalRun])
+    await executeRehearsalRun({ preserveApplyBanner: false, runs: 200, seed: 42, includeDemo: Boolean(isDemoActive), moveFocus: true })
+  }, [executeRehearsalRun, isDemoActive])
 
-  const handleChangeConstraints = useCallback((nextConstraints) => {
-    setConstraints(nextConstraints)
-    setOptionsStale(true)
-  }, [])
-
-  const handleChangeRulesText = useCallback((nextText) => {
-    setRulesText(nextText)
-    setOptionsStale(true)
-  }, [])
-
-  const handleRemoveChip = useCallback((chip) => {
-    setConstraints((prev) => removeRuleChipFromConstraints(chip, prev))
-    setRulesText((prev) => stripChipFragmentFromRulesText(prev, chip))
-    setActiveChips((prev) => prev.filter((c) => c.id !== chip.id))
-    setOptionsStale(true)
-  }, [])
-
-  const handleSelectQuestionCandidate = useCallback((candidate) => {
-    const tid = Number(candidate.task_id)
-    setConstraints((prev) => {
-      const existing = Array.isArray(prev.protectedTaskIds) ? prev.protectedTaskIds : []
-      if (existing.includes(tid)) return prev
-      return { ...prev, protectedTaskIds: [...existing, tid] }
-    })
-    setActiveChips((prev) => {
-      const chipId = `protected_task:${tid}`
-      if (prev.some((c) => c.id === chipId)) return prev
-      return [...prev, { id: chipId, kind: 'protected_task', label: `Don't move "${candidate.title}"`, value: tid, task_id: tid }]
-    })
-    if (questionFragment) {
-      setRulesText((prev) => stripChipFragmentFromRulesText(prev, { fragment: questionFragment }))
+  const handleLoadSampleWeek = useCallback(async () => {
+    setSampleLoading(true)
+    setSampleError(null)
+    setStatusAnnouncement('Loading sample week.')
+    try {
+      await loadRehearsalSampleWeek()
+      onSampleLoaded?.()
+      await executeRehearsalRun({ preserveApplyBanner: false, runs: 200, seed: 42, includeDemo: true, moveFocus: true })
+    } catch (err) {
+      setSampleError(err?.message || 'Could not load sample week. Please try again.')
+      setStatusAnnouncement('')
+    } finally {
+      setSampleLoading(false)
     }
-    setQuestion(null)
-    setQuestionCandidates([])
-    setQuestionFragment(null)
-    setOptionsStale(true)
-  }, [questionFragment])
-
-  const handleDismissQuestion = useCallback(() => {
-    if (questionFragment) {
-      setRulesText((prev) => stripChipFragmentFromRulesText(prev, { fragment: questionFragment }))
-    }
-    setQuestion(null)
-    setQuestionCandidates([])
-    setQuestionFragment(null)
-  }, [questionFragment])
+  }, [onSampleLoaded, executeRehearsalRun])
 
   const handleFindFixes = useCallback(async () => {
     setOptionsLoading(true)
@@ -157,25 +173,17 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
       const result = await fetchRehearsalOptions({
         runs: data?.runs || 200,
         seed: data?.seed ?? 42,
+        includeDemo: Boolean(isDemoActive),
         constraints: buildConstraintsPayload(constraints),
         rulesText,
       })
-      setOptionsData(result)
-      setOptionsStale(false)
-      if (result?.constraints) {
-        setConstraints((prev) => mergeServerConstraints(result.constraints, prev))
-      }
-      setActiveChips(Array.isArray(result?.chips) ? result.chips : [])
-      setUnparsedFragments(Array.isArray(result?.unparsed_fragments) ? result.unparsed_fragments : [])
-      setQuestion(result?.question || null)
-      setQuestionCandidates(Array.isArray(result?.question_candidates) ? result.question_candidates : [])
-      setQuestionFragment(result?.question_fragment || null)
+      applyServerOptionsResult(result)
     } catch (err) {
       setOptionsError(err?.message || 'Could not search for fix options. Please try again.')
     } finally {
       setOptionsLoading(false)
     }
-  }, [data, constraints, rulesText])
+  }, [data, isDemoActive, constraints, rulesText, setOptionsLoading, setOptionsError, applyServerOptionsResult])
 
   const handleRequestApply = useCallback((card) => {
     setApplyError(null)
@@ -207,13 +215,15 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
         preserveApplyBanner: true,
         runs: data?.runs || 200,
         seed: data?.seed ?? 42,
+        includeDemo: Boolean(isDemoActive),
+        moveFocus: true,
       })
     } catch (err) {
       setApplyError(err?.message || 'Could not apply changes. Please try again.')
     } finally {
       setApplyLoading(false)
     }
-  }, [pendingApplyCard, constraints, data, executeRehearsalRun])
+  }, [pendingApplyCard, constraints, data, isDemoActive, executeRehearsalRun])
 
   const handleUndo = useCallback(async () => {
     if (!applyResult?.auditLogId) return
@@ -226,48 +236,37 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
         preserveApplyBanner: true,
         runs: data?.runs || 200,
         seed: data?.seed ?? 42,
+        includeDemo: Boolean(isDemoActive),
+        moveFocus: true,
       })
     } catch (err) {
       setUndoError(err?.message || 'Could not undo changes.')
     } finally {
       setUndoLoading(false)
     }
-  }, [applyResult, data, executeRehearsalRun])
+  }, [applyResult, data, isDemoActive, executeRehearsalRun])
 
-  const viewState = useMemo(() => getRehearsalViewState({ loading, error, data }), [loading, error, data])
+  const odds = useMemo(() => (data ? formatOddsRange(data.wilson_90, data.all_deadlines_met_probability, data.calibration) : null), [data])
+  const breakSummary = useMemo(() => (data ? formatBreakDaySummary(data.most_likely_break_day, data.break_day_probabilities) : null), [data])
+  const timelineDays = useMemo(
+    () => (data ? groupSampleBlocksByDay(data.horizon_days, data.sample_timeline?.scheduled, data.break_day_probabilities, data.most_likely_break_day, data.timezone || 'UTC') : []),
+    [data]
+  )
+  const unplacedTasks = useMemo(() => (data ? formatUnplacedSampleTasks(data.sample_timeline?.unassigned) : []), [data])
+  const riskList = useMemo(() => (data ? formatTaskRiskList(data.per_task_miss_probability) : []), [data])
 
-  const odds = useMemo(
-    () => (data ? formatOddsRange(data.wilson_90, data.all_deadlines_met_probability, data.calibration) : null),
-    [data]
-  )
-  const breakSummary = useMemo(
-    () => (data ? formatBreakDaySummary(data.most_likely_break_day, data.break_day_probabilities) : null),
-    [data]
-  )
-  const timelineDays = useMemo(() => {
-    if (!data) return []
-    return groupSampleBlocksByDay(
-      data.horizon_days,
-      data.sample_timeline?.scheduled,
-      data.break_day_probabilities,
-      data.most_likely_break_day,
-      data.timezone || 'UTC'
-    )
-  }, [data])
-  const unplacedTasks = useMemo(
-    () => (data ? formatUnplacedSampleTasks(data.sample_timeline?.unassigned) : []),
-    [data]
-  )
-  const riskList = useMemo(
-    () => (data ? formatTaskRiskList(data.per_task_miss_probability) : []),
-    [data]
-  )
+  const canOfferSampleInIdle = viewState === 'idle' && hasOpenTasks === false && !isDemoActive
+  const activeErrorMessage = error || sampleError
 
   return (
-    <div style={{ flex: 1, overflowY: 'auto', background: 'var(--bg-app)', padding: '24px' }}>
-      <div style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '18px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
-          <div>
+    <div className="rehearsal-page">
+      <div className="rehearsal-page-inner">
+        {isDemoActive && onResetDemo && (
+          <DemoDataBanner onReset={onResetDemo} resetting={resettingDemo} />
+        )}
+
+        <div className="rehearsal-header">
+          <div style={{ minWidth: 0 }}>
             <h1 style={{ fontSize: '26px', fontWeight: '600', color: 'var(--text-primary)', margin: 0 }}>
               Week Rehearsal
             </h1>
@@ -280,10 +279,10 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
               id="btn-rehearse-week"
               type="button"
               onClick={handleRunRehearsal}
-              disabled={loading}
+              disabled={loading || sampleLoading}
               className="btn-primary-amber"
               aria-busy={loading}
-              style={{ minHeight: '44px', minWidth: '44px', opacity: loading ? 0.75 : 1 }}
+              style={{ minHeight: '44px', minWidth: '44px', opacity: loading || sampleLoading ? 0.75 : 1 }}
             >
               {loading ? <RefreshCw size={16} strokeWidth={1.8} className="animate-spin" aria-hidden="true" /> : <Play size={16} strokeWidth={1.8} aria-hidden="true" />}
               <span>{loading ? 'Rehearsing…' : 'Rehearse my week'}</span>
@@ -292,32 +291,52 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
           </div>
         </div>
 
+        <div aria-live="polite" aria-atomic="true" className="sr-only">
+          {statusAnnouncement}
+        </div>
+        <div role="alert" aria-live="assertive" aria-atomic="true" className="sr-only">
+          {activeErrorMessage || ''}
+        </div>
+
         {viewState === 'idle' && (
-          <section
-            aria-label="Rehearsal introduction"
-            style={{
-              background: 'var(--bg-card)',
-              border: '1px solid var(--border)',
-              borderRadius: 'var(--radius-card)',
-              padding: '28px 24px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '10px',
-            }}
-          >
+          <section aria-label="Rehearsal introduction" className="rehearsal-section-card">
             <h2 style={{ fontSize: '16px', fontWeight: '600', color: 'var(--text-primary)', margin: 0 }}>
               Preview where your week might break before it happens
             </h2>
-            <p style={{ color: 'var(--text-secondary)', maxWidth: '640px' }}>
+            <p style={{ color: 'var(--text-secondary)', maxWidth: '640px', margin: 0 }}>
               Runs 200 deterministic simulations over your open tasks and saved schedule preferences using a{' '}
               <strong>{PRIOR_ESTIMATE_LABEL}</strong> of task overruns until 15 task events are recorded. Nothing on your schedule is modified.
             </p>
+            {canOfferSampleInIdle && (
+              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginTop: '4px' }}>
+                <button
+                  id="btn-load-sample-week-idle"
+                  type="button"
+                  onClick={handleLoadSampleWeek}
+                  disabled={sampleLoading || loading}
+                  aria-busy={sampleLoading}
+                  className="btn-secondary"
+                  style={{ minHeight: '44px', minWidth: '44px' }}
+                >
+                  <Sparkles size={16} strokeWidth={1.8} aria-hidden="true" />
+                  <span>{sampleLoading ? 'Loading sample week…' : 'Load a sample week'}</span>
+                </button>
+                <span className="helper-text">
+                  You have no open tasks yet — load 6 sample tasks with dependencies to see a break day.
+                </span>
+              </div>
+            )}
+            {sampleError && (
+              <div role="alert" style={{ color: 'var(--danger-text)', fontSize: '13.5px', fontWeight: '500' }}>
+                {sampleError}
+              </div>
+            )}
           </section>
         )}
 
         {viewState === 'loading' && (
           <SkeletonRegion label="Running 200 week simulations" className="sk-tab">
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
+            <div className="rehearsal-summary-grid">
               <div className="sk-card"><SkeletonText lines={3} /></div>
               <div className="sk-card"><SkeletonText lines={3} /></div>
             </div>
@@ -329,81 +348,12 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
           </SkeletonRegion>
         )}
 
-        {viewState === 'error' && (
-          <section
-            role="alert"
-            style={{
-              background: 'var(--danger-bg)',
-              border: '1px solid var(--border)',
-              borderRadius: 'var(--radius-card)',
-              padding: '18px 20px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '12px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--danger-text)' }}>
-              <AlertTriangle size={18} strokeWidth={1.8} aria-hidden="true" />
-              <span style={{ fontWeight: '500' }}>{error}</span>
-            </div>
-            <button
-              type="button"
-              onClick={handleRunRehearsal}
-              className="btn-secondary"
-              style={{ minHeight: '44px', minWidth: '44px' }}
-            >
-              Try again
-            </button>
-          </section>
-        )}
-
-        {viewState === 'empty' && (
-          <section
-            role="status"
-            style={{
-              background: 'var(--bg-card)',
-              border: '1px solid var(--border)',
-              borderRadius: 'var(--radius-card)',
-              padding: '32px 24px',
-              textAlign: 'center',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: '10px',
-            }}
-          >
-            <Calendar size={28} strokeWidth={1.8} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
-            <h2 style={{ fontSize: '16px', fontWeight: '600', color: 'var(--text-primary)', margin: 0 }}>
-              No open tasks to rehearse
-            </h2>
-            <p className="helper-text" style={{ maxWidth: '460px' }}>
-              You currently have no open tasks. Add tasks with deadlines or durations in your Timeline, then run a rehearsal.
-            </p>
-            {onNavigateToTimeline && (
-              <button
-                type="button"
-                onClick={onNavigateToTimeline}
-                className="btn-secondary"
-                style={{ minHeight: '44px', marginTop: '6px' }}
-              >
-                Open Timeline
-              </button>
-            )}
-          </section>
-        )}
-
         {applyResult && (
-          <section
-            role="status"
-            aria-live="polite"
-            className="rehearsal-apply-result"
-          >
+          <section role="status" aria-live="polite" className="rehearsal-apply-result">
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-primary)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-primary)', minWidth: 0 }}>
                 <CheckCircle2 size={18} strokeWidth={1.9} style={{ color: 'var(--guide-green-text)', flexShrink: 0 }} aria-hidden="true" />
-                <span style={{ fontSize: '13.5px', fontWeight: '500' }}>
+                <span style={{ fontSize: '13.5px', fontWeight: '500', overflowWrap: 'anywhere' }}>
                   {formatApplyResultSummary(applyResult)}
                 </span>
               </div>
@@ -430,51 +380,97 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
           </section>
         )}
 
-        {viewState === 'ready' && data && odds && breakSummary && (
-          <>
-            <RehearsalSummaryCards data={data} odds={odds} breakSummary={breakSummary} />
-
-            {data.tasks_truncated && data.truncation_note && (
-              <div role="note" className="helper-text" style={{ padding: '10px 14px', background: 'var(--bg-card-soft)', border: '1px solid var(--border)', borderRadius: 'var(--radius-card)' }}>
-                {data.truncation_note}
-              </div>
+        {(viewState === 'error' || viewState === 'empty' || viewState === 'ready') && (
+          <div ref={resultsRef} tabIndex={-1} role="region" aria-label="Rehearsal results" className="rehearsal-results-region">
+            {viewState === 'error' && (
+              <section aria-label="Rehearsal error" className="rehearsal-error-card">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--danger-text)', minWidth: 0 }}>
+                  <AlertTriangle size={18} strokeWidth={1.8} style={{ flexShrink: 0 }} aria-hidden="true" />
+                  <span style={{ fontWeight: '500', overflowWrap: 'anywhere' }}>{error}</span>
+                </div>
+                <button type="button" onClick={handleRunRehearsal} className="btn-secondary" style={{ minHeight: '44px', minWidth: '44px' }}>
+                  Try again
+                </button>
+              </section>
             )}
 
-            <RehearsalTimeline data={data} timelineDays={timelineDays} unplacedTasks={unplacedTasks} />
-
-            <RehearsalRiskList riskList={riskList} />
-
-            {isWeekUnsafe(data) && (
-              <RehearsalOptionsPanel
-                data={data}
-                constraints={constraints}
-                onChangeConstraints={handleChangeConstraints}
-                onFindFixes={handleFindFixes}
-                optionsData={optionsData}
-                loading={optionsLoading}
-                error={optionsError}
-                stale={optionsStale}
-                rulesText={rulesText}
-                onChangeRulesText={handleChangeRulesText}
-                chips={activeChips}
-                onRemoveChip={handleRemoveChip}
-                unparsedFragments={unparsedFragments}
-                question={question}
-                questionCandidates={questionCandidates}
-                onSelectQuestionCandidate={handleSelectQuestionCandidate}
-                onDismissQuestion={handleDismissQuestion}
-                onRequestApply={handleRequestApply}
-              />
+            {viewState === 'empty' && (
+              <section aria-label="Empty tasks state" className="rehearsal-empty-card">
+                <Calendar size={28} strokeWidth={1.8} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+                <h2 style={{ fontSize: '16px', fontWeight: '600', color: 'var(--text-primary)', margin: 0 }}>
+                  No open tasks to rehearse
+                </h2>
+                <p className="helper-text" style={{ maxWidth: '460px', margin: 0 }}>
+                  You currently have no open tasks. Load a 6-task sample week with dependencies or add your own tasks in Timeline.
+                </p>
+                {sampleError && (
+                  <div role="alert" style={{ color: 'var(--danger-text)', fontSize: '13.5px', fontWeight: '500' }}>
+                    {sampleError}
+                  </div>
+                )}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: '10px', marginTop: '6px' }}>
+                  <button
+                    id="btn-load-sample-week"
+                    type="button"
+                    onClick={handleLoadSampleWeek}
+                    disabled={sampleLoading || loading}
+                    aria-busy={sampleLoading}
+                    className="btn-primary-amber"
+                    style={{ minHeight: '44px', minWidth: '44px' }}
+                  >
+                    <Sparkles size={16} strokeWidth={1.8} aria-hidden="true" />
+                    <span>{sampleLoading ? 'Loading sample week…' : 'Load a sample week'}</span>
+                  </button>
+                  {onNavigateToTimeline && (
+                    <button type="button" onClick={onNavigateToTimeline} className="btn-secondary" style={{ minHeight: '44px', minWidth: '44px' }}>
+                      Open Timeline
+                    </button>
+                  )}
+                </div>
+              </section>
             )}
-          </>
+
+            {viewState === 'ready' && data && odds && breakSummary && (
+              <>
+                <RehearsalSummaryCards data={data} odds={odds} breakSummary={breakSummary} />
+
+                {data.tasks_truncated && data.truncation_note && (
+                  <div role="note" className="helper-text" style={{ padding: '10px 14px', background: 'var(--bg-card-soft)', border: '1px solid var(--border)', borderRadius: 'var(--radius-card)' }}>
+                    {data.truncation_note}
+                  </div>
+                )}
+
+                <RehearsalTimeline data={data} timelineDays={timelineDays} unplacedTasks={unplacedTasks} />
+                <RehearsalRiskList riskList={riskList} />
+
+                {isWeekUnsafe(data) && (
+                  <RehearsalOptionsPanel
+                    data={data}
+                    constraints={constraints}
+                    onChangeConstraints={handleChangeConstraints}
+                    onFindFixes={handleFindFixes}
+                    optionsData={optionsData}
+                    loading={optionsLoading}
+                    error={optionsError}
+                    stale={optionsStale}
+                    rulesText={rulesText}
+                    onChangeRulesText={handleChangeRulesText}
+                    chips={activeChips}
+                    onRemoveChip={handleRemoveChip}
+                    unparsedFragments={unparsedFragments}
+                    question={question}
+                    questionCandidates={questionCandidates}
+                    onSelectQuestionCandidate={handleSelectQuestionCandidate}
+                    onDismissQuestion={handleDismissQuestion}
+                    onRequestApply={handleRequestApply}
+                  />
+                )}
+              </>
+            )}
+          </div>
         )}
 
-        <RehearsalAccuracySection
-          historyData={historyData}
-          loading={historyLoading}
-          error={historyError}
-          onRefresh={loadHistory}
-        />
+        <RehearsalAccuracySection historyData={historyData} loading={historyLoading} error={historyError} onRefresh={loadHistory} />
       </div>
 
       <RehearsalApplyDialog

@@ -52,6 +52,7 @@ export default function MobileNavBar({
         aria-current={isDashboardActive ? 'page' : undefined}
         style={{
           flex: 1,
+          minWidth: 0,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -59,7 +60,7 @@ export default function MobileNavBar({
           background: 'transparent',
           border: 'none',
           cursor: 'pointer',
-          padding: '6px 0',
+          padding: '6px 2px',
           gap: '3px',
           color: isDashboardActive ? 'var(--text-primary)' : 'var(--text-muted)',
           transition: 'color 0.15s ease',
@@ -105,6 +106,7 @@ export default function MobileNavBar({
         aria-current={isTimelineActive ? 'page' : undefined}
         style={{
           flex: 1,
+          minWidth: 0,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -112,7 +114,7 @@ export default function MobileNavBar({
           background: 'transparent',
           border: 'none',
           cursor: 'pointer',
-          padding: '6px 0',
+          padding: '6px 2px',
           gap: '3px',
           color: isTimelineActive ? 'var(--text-primary)' : 'var(--text-muted)',
           transition: 'color 0.15s ease',
@@ -159,6 +161,7 @@ export default function MobileNavBar({
         aria-current={isCompassActive ? 'page' : undefined}
         style={{
           flex: 1,
+          minWidth: 0,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -166,7 +169,7 @@ export default function MobileNavBar({
           background: 'transparent',
           border: 'none',
           cursor: 'pointer',
-          padding: '6px 0',
+          padding: '6px 2px',
           gap: '3px',
           color: isCompassActive ? 'var(--text-primary)' : 'var(--text-muted)',
           transition: 'color 0.15s ease',
@@ -207,6 +210,7 @@ export default function MobileNavBar({
         aria-current={isCalendarActive ? 'page' : undefined}
         style={{
           flex: 1,
+          minWidth: 0,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -214,7 +218,7 @@ export default function MobileNavBar({
           background: 'transparent',
           border: 'none',
           cursor: 'pointer',
-          padding: '6px 0',
+          padding: '6px 2px',
           gap: '3px',
           color: isCalendarActive ? 'var(--text-primary)' : 'var(--text-muted)',
           transition: 'color 0.15s ease',
@@ -268,7 +272,7 @@ export default function MobileNavBar({
           background: 'transparent',
           border: 'none',
           cursor: 'pointer',
-          padding: '6px 0',
+          padding: '6px 2px',
           gap: '3px',
           color: isRehearsalActive ? 'var(--text-primary)' : 'var(--text-muted)',
           transition: 'color 0.15s ease',
@@ -311,6 +315,7 @@ export default function MobileNavBar({
         aria-current={isCareerActive ? 'page' : undefined}
         style={{
           flex: 1,
+          minWidth: 0,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -318,7 +323,7 @@ export default function MobileNavBar({
           background: 'transparent',
           border: 'none',
           cursor: 'pointer',
-          padding: '6px 0',
+          padding: '6px 2px',
           gap: '3px',
           color: isCareerActive ? 'var(--text-primary)' : 'var(--text-muted)',
           transition: 'color 0.15s ease',
@@ -362,6 +367,7 @@ export default function MobileNavBar({
         aria-label="More options, domains and workspace settings"
         style={{
           flex: 1,
+          minWidth: 0,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -369,7 +375,7 @@ export default function MobileNavBar({
           background: 'transparent',
           border: 'none',
           cursor: 'pointer',
-          padding: '6px 0',
+          padding: '6px 2px',
           gap: '3px',
           color: 'var(--text-muted)',
           transition: 'color 0.15s ease',

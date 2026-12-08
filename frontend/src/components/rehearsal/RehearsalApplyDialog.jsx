@@ -52,7 +52,7 @@ export default function RehearsalApplyDialog({
             }}
           >
             {lines.map((line) => (
-              <li key={line.key} style={{ fontSize: '13.5px', color: 'var(--text-primary)', lineHeight: 1.4 }}>
+              <li key={line.key} style={{ fontSize: '13.5px', color: 'var(--text-primary)', lineHeight: 1.4, overflowWrap: 'anywhere' }}>
                 <div style={{ fontWeight: '600' }}>{line.title}</div>
                 {line.detail && (
                   <div className="helper-text" style={{ fontSize: '12.5px' }}>

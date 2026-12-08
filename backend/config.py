@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     MAX_REASONING_TOKENS: int = 4096
     MAX_CONTINUATION_ATTEMPTS: int = 2
 
+    # --- Week Rehearsal ---
+    REHEARSAL_LLM_ENABLED: bool = True  # Optional bounded LLM fallback for unparsed rule fragments
+
     # --- Environment & Security ---
     ENVIRONMENT: str = "production"  # development | test | production (must be explicitly 'development' to expose docs)
     ENABLE_DEMO_SEEDING: bool = False  # Disabled by default; enabled only via explicit environment variable
@@ -351,6 +354,21 @@ class Settings(BaseSettings):
             if val in ("true", "1", "yes", "on", "t"):
                 return True
             if val in ("false", "0", "no", "off", "f", ""):
+                return False
+        return bool(v)
+
+    @field_validator("REHEARSAL_LLM_ENABLED", mode="before")
+    @classmethod
+    def parse_rehearsal_llm_enabled(cls, v: Any) -> bool:
+        if isinstance(v, bool):
+            return v
+        if isinstance(v, (int, float)):
+            return bool(v)
+        if isinstance(v, str):
+            val = v.strip().lower()
+            if val in ("true", "1", "yes", "on", "t", ""):
+                return True
+            if val in ("false", "0", "no", "off", "f"):
                 return False
         return bool(v)
 

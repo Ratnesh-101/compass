@@ -1,6 +1,6 @@
 // Week Rehearsal API Client
 
-import { API_BASE, getAuthHeaders, fetchWithGuestRetry } from './baseClient.js'
+import { API_BASE, getAuthHeaders, fetchWithGuestRetry, ensureGuestSession } from './baseClient.js'
 import { getUserTimeZone } from '../utils/userTimezone.js'
 
 async function parseRehearsalError(res, fallbackPrefix) {
@@ -134,6 +134,8 @@ export async function undoRehearsalApply({ auditLogId = null } = {}) {
 }
 
 export async function fetchRehearsalHistory({ limit = 20 } = {}) {
+  // Runs on first paint: wait for the guest session so a new visitor does not get a 401.
+  await ensureGuestSession()
   const params = new URLSearchParams({ limit: String(limit) })
   const res = await fetchWithGuestRetry(`${API_BASE}/api/rehearsal/history?${params.toString()}`, {
     method: 'GET',
@@ -143,6 +145,22 @@ export async function fetchRehearsalHistory({ limit = 20 } = {}) {
 
   if (!res.ok) {
     throw await parseRehearsalError(res, 'Could not load rehearsal history')
+  }
+  return await res.json()
+}
+
+export async function loadRehearsalSampleWeek() {
+  const tz = getUserTimeZone()
+  const params = new URLSearchParams({ tz })
+  const res = await fetchWithGuestRetry(`${API_BASE}/api/rehearsal/sample?${params.toString()}`, {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ tz }),
+    timeoutMs: 20000,
+  })
+
+  if (!res.ok) {
+    throw await parseRehearsalError(res, 'Could not load sample week')
   }
   return await res.json()
 }

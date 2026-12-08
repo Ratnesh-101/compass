@@ -65,6 +65,7 @@ export default function RehearsalOptionsPanel({
         display: 'flex',
         flexDirection: 'column',
         gap: '16px',
+        minWidth: 0,
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
@@ -167,7 +168,7 @@ export default function RehearsalOptionsPanel({
                     aria-pressed={isProtected}
                     onClick={() => toggleProtectedTask(task.task_id)}
                     className={`rehearsal-protect-btn${isProtected ? ' is-protected' : ''}`}
-                    aria-label={`Don't move ${task.title}`}
+                    aria-label={`${task.title}: ${isProtected ? "Don't move" : isUrgent ? 'Urgent, can move' : 'Can move'}`}
                   >
                     {isProtected ? (
                       <Lock size={14} strokeWidth={1.8} aria-hidden="true" />
@@ -252,9 +253,9 @@ export default function RehearsalOptionsPanel({
             gap: '8px',
           }}
         >
-          <div style={{ fontSize: '14.5px', fontWeight: '600', color: 'var(--text-primary)' }}>
+          <h3 style={{ fontSize: '14.5px', fontWeight: '600', color: 'var(--text-primary)', margin: 0 }}>
             No change within your rules helps
-          </div>
+          </h3>
           {relaxations.length > 0 ? (
             <>
               <p className="helper-text" style={{ margin: 0 }}>

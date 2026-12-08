@@ -41,6 +41,12 @@ export default function RehearsalAccuracySection({
     () => formatRecentForecastRows(historyData?.forecasts),
     [historyData?.forecasts]
   )
+  const historyAnnouncement = useMemo(() => {
+    if (loading) return 'Refreshing forecast history.'
+    if (error) return `Forecast history error: ${error}`
+    if (sectionState === 'ready') return `Loaded ${resolvedPredictions} resolved task predictions.`
+    return ''
+  }, [loading, error, sectionState, resolvedPredictions])
 
   return (
     <section
@@ -54,8 +60,13 @@ export default function RehearsalAccuracySection({
         display: 'flex',
         flexDirection: 'column',
         gap: '14px',
+        minWidth: 0,
+        maxWidth: '100%',
       }}
     >
+      <div aria-live="polite" className="sr-only">
+        {historyAnnouncement}
+      </div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
         <div>
           <h2 id="rehearsal-accuracy-heading" style={{ fontSize: '16px', fontWeight: '600', color: 'var(--text-primary)', margin: 0 }}>
@@ -187,7 +198,7 @@ export default function RehearsalAccuracySection({
                 0.000 is perfect · 0.250 is a coin flip (lower is better)
               </div>
             </div>
-            <div style={{ textAlign: 'right' }}>
+            <div style={{ textAlign: 'left' }}>
               <div className="mono" style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text-primary)' }}>
                 {resolvedPredictions} resolved task predictions
               </div>

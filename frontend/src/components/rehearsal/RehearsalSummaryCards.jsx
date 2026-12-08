@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 
 export default function RehearsalSummaryCards({ data, odds, breakSummary }) {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
+    <div className="rehearsal-summary-grid">
       <section
         aria-label="Deadline odds summary"
         style={{
@@ -14,12 +14,13 @@ export default function RehearsalSummaryCards({ data, odds, breakSummary }) {
           display: 'flex',
           flexDirection: 'column',
           gap: '8px',
+          minWidth: 0,
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-          <span className="helper-text" style={{ fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: '12px' }}>
+          <h2 className="helper-text" style={{ margin: 0, fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: '12px' }}>
             All deadlines met
-          </span>
+          </h2>
           <span
             data-testid="rehearsal-calibration-label"
             style={{
@@ -53,12 +54,14 @@ export default function RehearsalSummaryCards({ data, odds, breakSummary }) {
           display: 'flex',
           flexDirection: 'column',
           gap: '8px',
+          minWidth: 0,
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-          <span
+          <h2
             className="helper-text"
             style={{
+              margin: 0,
               fontWeight: '600',
               textTransform: 'uppercase',
               letterSpacing: '0.04em',
@@ -67,7 +70,7 @@ export default function RehearsalSummaryCards({ data, odds, breakSummary }) {
             }}
           >
             Break day outlook
-          </span>
+          </h2>
           <span
             style={{
               display: 'inline-flex',

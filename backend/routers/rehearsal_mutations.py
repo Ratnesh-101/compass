@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 from backend.dependencies import Identity, rate_limit, require_identity
 from backend.memory.db import get_pool
 from backend.services.rehearsal_apply import apply_rehearsal_edits, undo_rehearsal_apply
+from backend.services.rehearsal_sample import load_rehearsal_sample_week
 from backend.services.rehearsal_search import (
     DEFAULT_LATEST_END_TIME,
     RehearsalConstraints,
@@ -107,6 +108,14 @@ class RehearsalUndoBody(BaseModel):
     audit_log_id: Optional[StrictInt] = Field(default=None, ge=1)
 
 
+class RehearsalSampleBody(BaseModel):
+    """Validated sample-week request. Caller identity always comes from auth/guest credentials."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tz: Optional[str] = Field(default=None, max_length=64)
+
+
 @router.post("/apply", dependencies=[Depends(rate_limit)])
 async def apply_rehearsal_option_endpoint(
     body: RehearsalApplyBody,
@@ -148,3 +157,19 @@ async def undo_rehearsal_apply_endpoint(
 
     req = body or RehearsalUndoBody()
     return await undo_rehearsal_apply(pool, ident, audit_log_id=req.audit_log_id)
+
+
+@router.post("/sample", dependencies=[Depends(rate_limit)])
+async def load_rehearsal_sample_endpoint(
+    body: Optional[RehearsalSampleBody] = None,
+    tz: Optional[str] = Query(None, max_length=64, description="IANA timezone; unknown values fall back to UTC"),
+    ident: Identity = Depends(require_identity),
+) -> Dict[str, Any]:
+    """Add a 6-task demo week with dependencies for the caller when they have no open tasks."""
+    pool = await get_pool()
+    if not pool:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+
+    req = body or RehearsalSampleBody()
+    tz_name = resolve_timezone_name(req.tz or tz)
+    return await load_rehearsal_sample_week(pool, ident, tz_name=tz_name)

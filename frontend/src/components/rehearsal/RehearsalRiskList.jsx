@@ -19,6 +19,7 @@ export default function RehearsalRiskList({ riskList }) {
         display: 'flex',
         flexDirection: 'column',
         gap: '12px',
+        minWidth: 0,
       }}
     >
       <h2 style={{ fontSize: '15px', fontWeight: '600', margin: 0 }}>Task Risk Breakdown</h2>
@@ -43,7 +44,7 @@ export default function RehearsalRiskList({ riskList }) {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
                 <span className={`domain-swatch swatch-${task.domain || 'general'}`} aria-hidden="true" />
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-primary)' }}>
+                  <div style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-primary)', overflowWrap: 'anywhere' }}>
                     {task.title}
                   </div>
                   <div className="helper-text" style={{ fontSize: '12px' }}>

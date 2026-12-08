@@ -201,3 +201,80 @@ async def test_director_llm_falls_back_silently_on_error_timeout_and_invalid_out
     assert res_err.constraints.allow_postpone is False
     assert res_err.unparsed_fragments == ["custom rule"]
     assert res_err.llm_used is False
+
+
+@pytest.mark.asyncio
+async def test_director_llm_respects_flag_missing_key_and_budget_cap(monkeypatch):
+    """LLM fallback is disabled by REHEARSAL_LLM_ENABLED=false, missing key, or exhausted daily budget."""
+    from backend.config import Settings, get_settings
+    from backend.services.budgets import MAX_DAILY_GUEST_MODEL_CALLS
+
+    # 1. Config default is True and parses false values cleanly
+    assert Settings(REHEARSAL_LLM_ENABLED=True).REHEARSAL_LLM_ENABLED is True
+    assert Settings().REHEARSAL_LLM_ENABLED is True
+    assert Settings(REHEARSAL_LLM_ENABLED="false").REHEARSAL_LLM_ENABLED is False
+    assert Settings(REHEARSAL_LLM_ENABLED="0").REHEARSAL_LLM_ENABLED is False
+
+    settings = get_settings()
+    mock_client = MagicMock()
+    mock_client.with_options.return_value = mock_client
+    mock_client.chat.completions.create = AsyncMock(
+        return_value=_make_tool_response(json.dumps({"allow_postpone": False}))
+    )
+
+    # 2. REHEARSAL_LLM_ENABLED=False disables LLM call even with unparsed fragments
+    monkeypatch.setattr(settings, "REHEARSAL_LLM_ENABLED", False)
+    with patch("backend.router.get_openai_client", return_value=mock_client):
+        res_disabled = await parse_rules_with_director(
+            "no weekends, keep energy for Friday",
+            SAMPLE_TASKS,
+            identity_id=f"flag_{uuid.uuid4().hex[:6]}",
+        )
+    mock_client.chat.completions.create.assert_not_called()
+    assert res_disabled.constraints.allow_weekends is False
+    assert res_disabled.unparsed_fragments == ["keep energy for Friday"]
+    assert res_disabled.llm_used is False
+
+    # 3. Missing/placeholder NEBIUS_API_KEY disables LLM call when client is not mocked
+    monkeypatch.setattr(settings, "REHEARSAL_LLM_ENABLED", True)
+    monkeypatch.setattr(settings, "NEBIUS_API_KEY", "")
+    real_like_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock())))
+    with patch("backend.router.get_openai_client", lambda: real_like_client):
+        res_nokey = await parse_rules_with_director(
+            "no weekends, keep energy for Friday",
+            SAMPLE_TASKS,
+            identity_id=f"nokey_{uuid.uuid4().hex[:6]}",
+        )
+    real_like_client.chat.completions.create.assert_not_called()
+    assert res_nokey.llm_used is False
+    assert res_nokey.unparsed_fragments == ["keep energy for Friday"]
+
+    # 4. Daily budget cap stops LLM calls once guest cap is reached
+    monkeypatch.setattr(settings, "NEBIUS_API_KEY", "valid-test-key-12345")
+    guest_id = f"guest_cap_{uuid.uuid4().hex[:6]}"
+    with (
+        patch("backend.router.get_openai_client", return_value=mock_client),
+        patch("backend.services.usage.record_usage"),
+        patch(
+            "backend.services.rate_limiter.check_identity_daily_cap",
+            side_effect=[(True, 0)] * MAX_DAILY_GUEST_MODEL_CALLS + [(False, 3600)],
+        ) as mock_cap,
+    ):
+        for _ in range(MAX_DAILY_GUEST_MODEL_CALLS):
+            r_ok = await parse_rules_with_director(
+                "keep energy for Friday",
+                SAMPLE_TASKS,
+                identity_id=guest_id,
+                is_guest=True,
+            )
+            assert r_ok.llm_used is True
+
+        r_capped = await parse_rules_with_director(
+            "keep energy for Friday",
+            SAMPLE_TASKS,
+            identity_id=guest_id,
+            is_guest=True,
+        )
+        assert r_capped.llm_used is False
+        assert r_capped.unparsed_fragments == ["keep energy for Friday"]
+        assert mock_cap.call_count == MAX_DAILY_GUEST_MODEL_CALLS + 1
