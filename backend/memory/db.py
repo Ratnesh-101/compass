@@ -259,14 +259,11 @@ async def _ensure_tables(pool: asyncpg.Pool) -> None:
             created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
         );
         CREATE INDEX IF NOT EXISTS idx_evidence_ledger_run ON evidence_ledger(run_id);
-
         -- Persisted Verification Evidence on Messages
         ALTER TABLE messages ADD COLUMN IF NOT EXISTS evidence JSONB;
-
         -- Unguessable Revocable Share Tokens
         ALTER TABLE conversations ADD COLUMN IF NOT EXISTS share_token UUID UNIQUE;
         CREATE INDEX IF NOT EXISTS idx_conversations_share_token ON conversations(share_token);
-
         -- Memory Unique Content Hash per User
         ALTER TABLE memory_chunks ADD COLUMN IF NOT EXISTS content_hash TEXT;
         CREATE UNIQUE INDEX IF NOT EXISTS idx_memory_chunks_user_hash ON memory_chunks(user_id, content_hash);
@@ -562,6 +559,8 @@ async def _ensure_tables(pool: asyncpg.Pool) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_orig_resumes_user ON original_resume_documents(user_id);
         """)
+        from backend.memory.task_events import ensure_task_events
+        await ensure_task_events(conn)
     _tables_ensured = True
 
 
