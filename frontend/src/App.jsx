@@ -2,11 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import Sidebar from './components/Sidebar'
 import Dashboard from './components/Dashboard'
 import MobileNavBar from './components/MobileNavBar'
-import AuthModal from './components/AuthModal'
-import SharedChatView from './components/SharedChatView'
 import DemoDataBanner from './components/DemoDataBanner'
-import LegalView from './components/LegalView'
-import NotFoundView from './components/NotFoundView'
 import TabErrorBoundary from './components/TabErrorBoundary'
 import StatusNotices from './components/StatusNotices'
 import Timeline from './components/Timeline'
@@ -16,8 +12,12 @@ import TourStrip from './components/TourStrip'
 import { TabSkeleton } from './components/Skeleton'
 import { fetchDemoStatusResult, clearDemoPersona, setChatIncludeDemo } from './api/chatApi'
 
-import MigrationModal from './components/MigrationModal'
-import NebiusTelemetryModal from './components/NebiusTelemetryModal'
+const AuthModal = React.lazy(() => import('./components/AuthModal'))
+const SharedChatView = React.lazy(() => import('./components/SharedChatView'))
+const LegalView = React.lazy(() => import('./components/LegalView'))
+const NotFoundView = React.lazy(() => import('./components/NotFoundView'))
+const MigrationModal = React.lazy(() => import('./components/MigrationModal'))
+const NebiusTelemetryModal = React.lazy(() => import('./components/NebiusTelemetryModal'))
 import { getCustomDomains, removeCustomDomain, getDomainMeta } from './components/timeline/domainMeta'
 import { parseLocation, buildUrl } from './router'
 import { buildCareerUrl } from './utils/careerRouting'
@@ -641,18 +641,22 @@ export default function App() {
 
   if (activeTab === 'share' || shareToken) {
     return (
-      <SharedChatView
-        shareId={shareToken}
-        onGoToApp={() => {
-          const url = new URL(window.location.href)
-          url.searchParams.delete('share')
-          const nextUrl = (url.pathname === '/' || url.pathname.startsWith('/share')) ? '/' : `${url.pathname}${url.search}`
-          window.history.pushState({ tab: 'dashboard', domain: 'all' }, '', nextUrl)
-          setShareToken(null)
-          setActiveTab('dashboard')
-          setSelectedDomain('all')
-        }}
-      />
+      <TabErrorBoundary resetKey={shareToken || 'share'}>
+        <React.Suspense fallback={<TabSkeleton variant="chat" />}>
+          <SharedChatView
+            shareId={shareToken}
+            onGoToApp={() => {
+              const url = new URL(window.location.href)
+              url.searchParams.delete('share')
+              const nextUrl = (url.pathname === '/' || url.pathname.startsWith('/share')) ? '/' : `${url.pathname}${url.search}`
+              window.history.pushState({ tab: 'dashboard', domain: 'all' }, '', nextUrl)
+              setShareToken(null)
+              setActiveTab('dashboard')
+              setSelectedDomain('all')
+            }}
+          />
+        </React.Suspense>
+      </TabErrorBoundary>
     )
   }
 
@@ -790,28 +794,34 @@ export default function App() {
 
         <TabErrorBoundary resetKey={activeTab}>
         {activeTab === 'terms' ? (
-          <LegalView
-            type="terms"
-            onBack={() => navigateTo('dashboard')}
-            onSelectTab={handleSelectTab}
-            isDarkMode={theme === 'dark'}
-            onToggleDarkMode={toggleTheme}
-          />
+          <React.Suspense fallback={<TabSkeleton />}>
+            <LegalView
+              type="terms"
+              onBack={() => navigateTo('dashboard')}
+              onSelectTab={handleSelectTab}
+              isDarkMode={theme === 'dark'}
+              onToggleDarkMode={toggleTheme}
+            />
+          </React.Suspense>
         ) : activeTab === 'privacy' ? (
-          <LegalView
-            type="privacy"
-            onBack={() => navigateTo('dashboard')}
-            onSelectTab={handleSelectTab}
-            isDarkMode={theme === 'dark'}
-            onToggleDarkMode={toggleTheme}
-          />
+          <React.Suspense fallback={<TabSkeleton />}>
+            <LegalView
+              type="privacy"
+              onBack={() => navigateTo('dashboard')}
+              onSelectTab={handleSelectTab}
+              isDarkMode={theme === 'dark'}
+              onToggleDarkMode={toggleTheme}
+            />
+          </React.Suspense>
         ) : activeTab === '404' ? (
-          <NotFoundView
-            onBack={() => navigateTo('dashboard')}
-            onSelectTab={handleSelectTab}
-            isDarkMode={theme === 'dark'}
-            onToggleDarkMode={toggleTheme}
-          />
+          <React.Suspense fallback={<TabSkeleton />}>
+            <NotFoundView
+              onBack={() => navigateTo('dashboard')}
+              onSelectTab={handleSelectTab}
+              isDarkMode={theme === 'dark'}
+              onToggleDarkMode={toggleTheme}
+            />
+          </React.Suspense>
         ) : activeTab === 'dashboard' ? (
           <>
             {isDemoActive && <DemoDataBanner onReset={handleResetDemo} resetting={resettingDemo} />}
@@ -931,39 +941,51 @@ export default function App() {
         activeDomain={selectedDomain}
       />
 
-      <AuthModal
-        isOpen={showAuthModal}
-        onClose={() => setShowAuthModal(false)}
-        currentUser={currentUser}
-        onUserChanged={handleUserChanged}
-      />
+      {showAuthModal && (
+        <React.Suspense fallback={null}>
+          <AuthModal
+            isOpen={showAuthModal}
+            onClose={() => setShowAuthModal(false)}
+            currentUser={currentUser}
+            onUserChanged={handleUserChanged}
+          />
+        </React.Suspense>
+      )}
 
-      <MigrationModal
-        isOpen={showMigrationModal}
-        onClose={() => setShowMigrationModal(false)}
-        guestConversationsCount={guestConversationsCount}
-        onMigrationComplete={() => {
-          setShowMigrationModal(false)
-          try {
-            if (typeof window !== 'undefined' && window.sessionStorage) {
-              window.sessionStorage.removeItem('compass_migration_dismissed')
-            }
-          } catch {
-            /* ignore storage access error */
-          }
-          loadTasks(selectedDomain)
-          refreshUsage()
-        }}
-      />
+      {showMigrationModal && (
+        <React.Suspense fallback={null}>
+          <MigrationModal
+            isOpen={showMigrationModal}
+            onClose={() => setShowMigrationModal(false)}
+            guestConversationsCount={guestConversationsCount}
+            onMigrationComplete={() => {
+              setShowMigrationModal(false)
+              try {
+                if (typeof window !== 'undefined' && window.sessionStorage) {
+                  window.sessionStorage.removeItem('compass_migration_dismissed')
+                }
+              } catch {
+                /* ignore storage access error */
+              }
+              loadTasks(selectedDomain)
+              refreshUsage()
+            }}
+          />
+        </React.Suspense>
+      )}
 
       <StatusNotices notice={notice} onDismissNotice={() => setNotice(null)} serviceBusy={serviceBusy} />
 
-      <NebiusTelemetryModal
-        isOpen={showTelemetryModal}
-        onClose={() => setShowTelemetryModal(false)}
-        usageStats={usageStats}
-        onRefresh={refreshUsage}
-      />
+      {showTelemetryModal && (
+        <React.Suspense fallback={null}>
+          <NebiusTelemetryModal
+            isOpen={showTelemetryModal}
+            onClose={() => setShowTelemetryModal(false)}
+            usageStats={usageStats}
+            onRefresh={refreshUsage}
+          />
+        </React.Suspense>
+      )}
     </div>
   )
 }

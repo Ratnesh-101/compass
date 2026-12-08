@@ -4,7 +4,6 @@ import {
   API_BASE,
   getAuthHeaders,
   authedFetch,
-  ensureGuestSession,
   fetchWithTimeout,
 } from './baseClient.js'
 import { chatRequestFields, makeRequestId } from '../utils/chatRequest.js'

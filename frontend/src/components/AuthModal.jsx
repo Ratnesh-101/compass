@@ -8,7 +8,6 @@ import {
   Key,
   RefreshCw,
   Zap,
-  Settings,
   Info,
   Copy,
 } from 'lucide-react'

@@ -214,7 +214,6 @@ export default function TimelineFilterBar({
           {STATUS_OPTIONS.map((opt, idx) => {
             const isSelected = statusFilter === opt.key
             const count = statusCounts[opt.key] ?? 0
-            const isDimmed = count === 0 && !isSelected
 
             return (
               <button
