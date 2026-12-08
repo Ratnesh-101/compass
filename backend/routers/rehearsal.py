@@ -1,8 +1,8 @@
 """
 Compass — Week Rehearsal Router.
 
-Read-only Monte Carlo rehearsal endpoint over the caller's own open/in-progress tasks,
-dependencies, saved scheduling preferences, and available calendar windows.
+Read-only Monte Carlo rehearsal and greedy fix-options endpoints over the caller's own
+open/in-progress tasks, dependencies, saved scheduling preferences, and calendar windows.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from backend.dependencies import Identity, rate_limit, require_identity
 from backend.memory import structured
@@ -23,6 +23,12 @@ from backend.services.calendar import get_calendar_freebusy
 from backend.services.cognitive_conflicts import estimate_task_effort_hours
 from backend.services.ownership import scope_owner
 from backend.services.rehearsal_calibration import calibrate_overrun_priors
+from backend.services.rehearsal_search import (
+    DEFAULT_LATEST_END_TIME,
+    RehearsalConstraints,
+    parse_hhmm,
+    search_rehearsal_options,
+)
 from backend.services.rehearsal_sim import (
     DEFAULT_REHEARSAL_RUNS,
     MAX_REHEARSAL_RUNS,
@@ -56,6 +62,36 @@ class RehearsalRunBody(BaseModel):
     include_demo: bool = False
 
 
+class RehearsalConstraintsBody(BaseModel):
+    """Validated search constraints. Unknown fields are rejected."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    latest_end_time: str = Field(default=DEFAULT_LATEST_END_TIME, max_length=5)
+    protected_task_ids: List[int] = Field(default_factory=list, max_length=200)
+    allow_weekends: bool = True
+    allow_postpone: bool = True
+
+    @field_validator("latest_end_time")
+    @classmethod
+    def _validate_latest_end_time(cls, value: str) -> str:
+        parsed = parse_hhmm(value)
+        return f"{parsed.hour:02d}:{parsed.minute:02d}"
+
+
+class RehearsalOptionsBody(BaseModel):
+    """Validated fix-options search payload. Caller identity always comes from credentials."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    runs: int = Field(default=DEFAULT_REHEARSAL_RUNS, ge=1, le=MAX_REHEARSAL_RUNS)
+    seed: Union[int, str] = Field(default=42)
+    tz: Optional[str] = Field(default=None, max_length=64)
+    domain: Optional[str] = Field(default=None, max_length=32)
+    include_demo: bool = False
+    constraints: RehearsalConstraintsBody = Field(default_factory=RehearsalConstraintsBody)
+
+
 def _prepare_task_for_rehearsal(task: Dict[str, Any]) -> Dict[str, Any]:
     """Ensure every task has a positive duration_minutes without mutating persisted rows."""
     copy_t = dict(task)
@@ -74,30 +110,28 @@ def _prepare_task_for_rehearsal(task: Dict[str, Any]) -> Dict[str, Any]:
     return copy_t
 
 
-@router.post("/run", dependencies=[Depends(rate_limit)])
-async def run_rehearsal_endpoint(
-    body: Optional[RehearsalRunBody] = None,
-    tz: Optional[str] = Query(None, max_length=64, description="IANA timezone; unknown values fall back to UTC"),
-    ident: Identity = Depends(require_identity),
+async def _load_rehearsal_context(
+    ident: Identity,
+    *,
+    raw_tz: Optional[str],
+    domain: Optional[str],
+    include_demo: bool,
 ) -> Dict[str, Any]:
-    """Run a read-only 7-day Monte Carlo week rehearsal for the authenticated caller."""
+    """Load owner-scoped tasks, dependencies, calibration, preferences, and free windows (read-only)."""
     pool = await get_pool()
     if not pool:
         raise HTTPException(status_code=503, detail="Database unavailable")
 
-    req = body or RehearsalRunBody()
-    tz_name = resolve_timezone_name(req.tz or tz)
-    seed_val: Union[int, str] = req.seed if isinstance(req.seed, int) else str(req.seed)[:64]
-
+    tz_name = resolve_timezone_name(raw_tz)
     owner = scope_owner(ident.id)
     all_tenants = owner is None and bool(ident.is_admin)
 
     async with pool.acquire() as conn:
         raw_tasks = await structured.list_tasks(
             conn,
-            domain=req.domain,
+            domain=domain,
             user_id=owner,
-            include_demo=bool(req.include_demo),
+            include_demo=include_demo,
             all_tenants=all_tenants,
         )
         all_deps = await structured.get_all_dependencies_map(conn)
@@ -152,7 +186,7 @@ async def run_rehearsal_endpoint(
         include_simulated=False,
         task_user_id=owner,
         calendar_errors=calendar_errors,
-        include_demo=bool(req.include_demo),
+        include_demo=include_demo,
         all_tenants=all_tenants,
     )
     filtered_busy = [
@@ -168,48 +202,144 @@ async def run_rehearsal_endpoint(
     raw_buf = prefs.get("buffer_minutes", 15)
     buffer_minutes = int(raw_buf) if isinstance(raw_buf, (int, float, str)) else 15
     work_days = list(prefs.get("work_days") or [1, 2, 3, 4, 5])
+    work_start_time = str(prefs.get("work_start_time", "09:00:00"))
+    work_end_time = str(prefs.get("work_end_time", "18:00:00"))
 
     free_windows = get_available_windows(
         filtered_busy,
         start_dt,
         end_dt,
-        work_start_time=str(prefs.get("work_start_time", "09:00:00")),
-        work_end_time=str(prefs.get("work_end_time", "18:00:00")),
+        work_start_time=work_start_time,
+        work_end_time=work_end_time,
         work_days=work_days,
         buffer_minutes=buffer_minutes,
         tz_name=tz_name,
     )
 
-    sim_result = await asyncio.to_thread(
-        run_rehearsal_simulation,
-        considered_tasks,
-        free_windows,
-        dependencies=scoped_deps,
-        now=start_dt,
-        tz_name=tz_name,
-        runs=req.runs,
-        seed=seed_val,
-        overrun_distributions=calibration.priors,
-        calibration_source=calibration.source,
-        buffer_minutes=buffer_minutes,
-        horizon_days=_HORIZON_DAYS,
-    )
-
     return {
-        "status": "ok",
+        "tz_name": tz_name,
+        "start_dt": start_dt,
         "total_open_tasks": total_open_tasks,
-        "considered_tasks": len(considered_tasks),
+        "considered_tasks": considered_tasks,
+        "considered_ids": considered_ids,
         "tasks_truncated": tasks_truncated,
-        "max_tasks": MAX_REHEARSAL_TASKS,
         "truncation_note": truncation_note,
-        "free_windows_count": len(free_windows),
+        "scoped_deps": scoped_deps,
+        "filtered_busy": filtered_busy,
+        "free_windows": free_windows,
+        "buffer_minutes": buffer_minutes,
+        "work_days": work_days,
+        "work_start_time": work_start_time,
+        "work_end_time": work_end_time,
+        "calibration": calibration,
         "calendar_warning": calendar_errors[0] if calendar_errors else None,
-        "calibration": calibration.to_dict(),
         "preferences_used": {
-            "work_start_time": str(prefs.get("work_start_time", "09:00:00")),
-            "work_end_time": str(prefs.get("work_end_time", "18:00:00")),
+            "work_start_time": work_start_time,
+            "work_end_time": work_end_time,
             "work_days": work_days,
             "buffer_minutes": buffer_minutes,
         },
-        **sim_result,
     }
+
+
+def _common_response_fields(ctx: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "status": "ok",
+        "total_open_tasks": ctx["total_open_tasks"],
+        "considered_tasks": len(ctx["considered_tasks"]),
+        "tasks_truncated": ctx["tasks_truncated"],
+        "max_tasks": MAX_REHEARSAL_TASKS,
+        "truncation_note": ctx["truncation_note"],
+        "free_windows_count": len(ctx["free_windows"]),
+        "calendar_warning": ctx["calendar_warning"],
+        "calibration": ctx["calibration"].to_dict(),
+        "preferences_used": ctx["preferences_used"],
+    }
+
+
+@router.post("/run", dependencies=[Depends(rate_limit)])
+async def run_rehearsal_endpoint(
+    body: Optional[RehearsalRunBody] = None,
+    tz: Optional[str] = Query(None, max_length=64, description="IANA timezone; unknown values fall back to UTC"),
+    ident: Identity = Depends(require_identity),
+) -> Dict[str, Any]:
+    """Run a read-only 7-day Monte Carlo week rehearsal for the authenticated caller."""
+    req = body or RehearsalRunBody()
+    seed_val: Union[int, str] = req.seed if isinstance(req.seed, int) else str(req.seed)[:64]
+    ctx = await _load_rehearsal_context(
+        ident,
+        raw_tz=req.tz or tz,
+        domain=req.domain,
+        include_demo=bool(req.include_demo),
+    )
+
+    sim_result = await asyncio.to_thread(
+        run_rehearsal_simulation,
+        ctx["considered_tasks"],
+        ctx["free_windows"],
+        dependencies=ctx["scoped_deps"],
+        now=ctx["start_dt"],
+        tz_name=ctx["tz_name"],
+        runs=req.runs,
+        seed=seed_val,
+        overrun_distributions=ctx["calibration"].priors,
+        calibration_source=ctx["calibration"].source,
+        buffer_minutes=ctx["buffer_minutes"],
+        horizon_days=_HORIZON_DAYS,
+    )
+
+    return {**_common_response_fields(ctx), **sim_result}
+
+
+@router.post("/options", dependencies=[Depends(rate_limit)])
+async def search_rehearsal_options_endpoint(
+    body: Optional[RehearsalOptionsBody] = None,
+    tz: Optional[str] = Query(None, max_length=64, description="IANA timezone; unknown values fall back to UTC"),
+    ident: Identity = Depends(require_identity),
+) -> Dict[str, Any]:
+    """Find the fewest constraint-respecting edits that improve deadline odds (read-only)."""
+    req = body or RehearsalOptionsBody()
+    seed_val: Union[int, str] = req.seed if isinstance(req.seed, int) else str(req.seed)[:64]
+    ctx = await _load_rehearsal_context(
+        ident,
+        raw_tz=req.tz or tz,
+        domain=req.domain,
+        include_demo=bool(req.include_demo),
+    )
+
+    # Ignore protected_task_ids not belonging to the caller's considered tasks (no ID oracle).
+    seen_protected: set[int] = set()
+    scoped_protected: List[int] = []
+    for tid in req.constraints.protected_task_ids:
+        if tid in ctx["considered_ids"] and tid not in seen_protected:
+            seen_protected.add(tid)
+            scoped_protected.append(tid)
+
+    constraints = RehearsalConstraints(
+        latest_end_time=req.constraints.latest_end_time,
+        protected_task_ids=tuple(scoped_protected),
+        allow_weekends=req.constraints.allow_weekends,
+        allow_postpone=req.constraints.allow_postpone,
+    )
+
+    search_result = await asyncio.to_thread(
+        search_rehearsal_options,
+        ctx["considered_tasks"],
+        ctx["free_windows"],
+        busy_blocks=ctx["filtered_busy"],
+        work_start_time=ctx["work_start_time"],
+        work_end_time=ctx["work_end_time"],
+        work_days=ctx["work_days"],
+        buffer_minutes=ctx["buffer_minutes"],
+        constraints=constraints,
+        dependencies=ctx["scoped_deps"],
+        now=ctx["start_dt"],
+        tz_name=ctx["tz_name"],
+        runs=req.runs,
+        seed=seed_val,
+        overrun_distributions=ctx["calibration"].priors,
+        calibration_source=ctx["calibration"].source,
+        horizon_days=_HORIZON_DAYS,
+    )
+
+    return {**_common_response_fields(ctx), **search_result}

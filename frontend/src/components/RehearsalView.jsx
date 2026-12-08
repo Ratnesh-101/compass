@@ -5,14 +5,18 @@ import { SkeletonRegion, SkeletonBlock, SkeletonText } from './Skeleton'
 import RehearsalSummaryCards from './rehearsal/RehearsalSummaryCards'
 import RehearsalTimeline from './rehearsal/RehearsalTimeline'
 import RehearsalRiskList from './rehearsal/RehearsalRiskList'
-import { runWeekRehearsal } from '../api/client'
+import RehearsalOptionsPanel from './rehearsal/RehearsalOptionsPanel'
+import { runWeekRehearsal, fetchRehearsalOptions } from '../api/client'
 import {
+  DEFAULT_REHEARSAL_CONSTRAINTS,
+  buildConstraintsPayload,
   formatOddsRange,
   formatBreakDaySummary,
   groupSampleBlocksByDay,
   formatUnplacedSampleTasks,
   formatTaskRiskList,
   getRehearsalViewState,
+  isWeekUnsafe,
   PRIOR_ESTIMATE_LABEL,
 } from '../utils/rehearsal'
 
@@ -20,10 +24,18 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [constraints, setConstraints] = useState(DEFAULT_REHEARSAL_CONSTRAINTS)
+  const [optionsData, setOptionsData] = useState(null)
+  const [optionsLoading, setOptionsLoading] = useState(false)
+  const [optionsError, setOptionsError] = useState(null)
+  const [optionsStale, setOptionsStale] = useState(false)
 
   const handleRunRehearsal = useCallback(async () => {
     setLoading(true)
     setError(null)
+    setOptionsData(null)
+    setOptionsError(null)
+    setOptionsStale(false)
     try {
       const result = await runWeekRehearsal({ runs: 200, seed: 42 })
       setData(result)
@@ -33,6 +45,29 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
       setLoading(false)
     }
   }, [])
+
+  const handleChangeConstraints = useCallback((nextConstraints) => {
+    setConstraints(nextConstraints)
+    setOptionsStale(true)
+  }, [])
+
+  const handleFindFixes = useCallback(async () => {
+    setOptionsLoading(true)
+    setOptionsError(null)
+    try {
+      const result = await fetchRehearsalOptions({
+        runs: data?.runs || 200,
+        seed: data?.seed ?? 42,
+        constraints: buildConstraintsPayload(constraints),
+      })
+      setOptionsData(result)
+      setOptionsStale(false)
+    } catch (err) {
+      setOptionsError(err?.message || 'Could not search for fix options. Please try again.')
+    } finally {
+      setOptionsLoading(false)
+    }
+  }, [data, constraints])
 
   const viewState = useMemo(() => getRehearsalViewState({ loading, error, data }), [loading, error, data])
 
@@ -207,6 +242,19 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
             <RehearsalTimeline data={data} timelineDays={timelineDays} unplacedTasks={unplacedTasks} />
 
             <RehearsalRiskList riskList={riskList} />
+
+            {isWeekUnsafe(data) && (
+              <RehearsalOptionsPanel
+                data={data}
+                constraints={constraints}
+                onChangeConstraints={handleChangeConstraints}
+                onFindFixes={handleFindFixes}
+                optionsData={optionsData}
+                loading={optionsLoading}
+                error={optionsError}
+                stale={optionsStale}
+              />
+            )}
           </>
         )}
       </div>

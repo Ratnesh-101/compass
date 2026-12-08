@@ -2643,3 +2643,151 @@ html.dark .rehearsal-day-card--break-emphasis {
     min-width: 44px;
   }
 }
+
+/* Week Rehearsal Week 4: constraint controls & fix option cards */
+.rehearsal-constraints-fieldset {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 12px 14px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--bg-card-soft);
+}
+
+.rehearsal-constraints-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.rehearsal-time-input {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 14px;
+  width: 100%;
+}
+
+.rehearsal-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.rehearsal-checkbox {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.rehearsal-task-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rehearsal-protect-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 12px;
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 13px;
+  cursor: pointer;
+  max-width: 100%;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.rehearsal-protect-btn.is-protected {
+  border-color: var(--amber-text);
+  background: var(--bg-card);
+  font-weight: 600;
+}
+
+.rehearsal-protect-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+
+.rehearsal-protect-tag {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.rehearsal-protect-btn.is-protected .rehearsal-protect-tag {
+  color: var(--amber-text);
+}
+
+.rehearsal-time-input:focus-visible,
+.rehearsal-toggle-label:focus-within,
+.rehearsal-protect-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.rehearsal-options-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.rehearsal-option-card {
+  background: var(--bg-card-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rehearsal-option-badge {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: var(--radius-chip);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+}
+
+@media (max-width: 640px) {
+  .rehearsal-constraints-grid,
+  .rehearsal-options-grid {
+    grid-template-columns: 1fr;
+  }
+  .rehearsal-protect-btn {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .rehearsal-protect-title {
+    max-width: none;
+    flex: 1;
+    text-align: left;
+  }
+}

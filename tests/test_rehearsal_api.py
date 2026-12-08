@@ -291,3 +291,106 @@ async def test_rehearsal_calibration_history_and_cross_user_isolation(client: As
         async with pool.acquire() as conn:
             if created_ids:
                 await conn.execute("DELETE FROM tasks WHERE id = ANY($1::int[])", created_ids)
+
+
+@pytest.mark.asyncio
+@pytest.mark.route("POST /api/rehearsal/options")
+async def test_neg_post_rehearsal_options_isolation(client: AsyncClient):
+    """Options route enforces auth, ignores foreign protected_task_ids, rejects extra fields, and stays read-only."""
+    user_a = f"alice_opt_{uuid.uuid4().hex[:6]}@example.com"
+    user_b = f"bob_opt_{uuid.uuid4().hex[:6]}@example.com"
+
+    res_unauth = await client.post("/api/rehearsal/options", json={"runs": 20})
+    assert res_unauth.status_code == 401
+
+    pool = await get_pool()
+    created_ids: list[int] = []
+    due_soon = (datetime.now(timezone.utc) + timedelta(days=1)).date()
+
+    try:
+        async with pool.acquire() as conn:
+            t_a = await structured.create_task(
+                conn, domain="code", title="Alice Protected Secret", due_date=due_soon,
+                status="open", priority="medium", duration_minutes=180, user_id=user_a,
+            )
+            t_b1 = await structured.create_task(
+                conn, domain="coursework", title="Bob Heavy Essay", due_date=due_soon,
+                status="open", priority="medium", duration_minutes=420, user_id=user_b,
+            )
+            t_b2 = await structured.create_task(
+                conn, domain="code", title="Bob Secondary Task", due_date=due_soon,
+                status="in_progress", priority="low", duration_minutes=420, user_id=user_b,
+            )
+            created_ids.extend([t_a["id"], t_b1["id"], t_b2["id"]])
+
+        # Foreign protected_task_ids (Alice's task id) are silently ignored; only Bob's own id is kept
+        res_b = await client.post(
+            "/api/rehearsal/options?tz=UTC",
+            json={
+                "runs": 25,
+                "seed": 7,
+                "constraints": {
+                    "latest_end_time": "21:00",
+                    "protected_task_ids": [t_a["id"], t_b1["id"]],
+                    "allow_weekends": True,
+                    "allow_postpone": True,
+                },
+            },
+            headers=_auth(user_b),
+        )
+        assert res_b.status_code == 200
+        data_b = res_b.json()
+        assert data_b["constraints"]["protected_task_ids"] == [t_b1["id"]]
+        assert t_a["id"] not in data_b["constraints"]["protected_task_ids"]
+        baseline_ids = {item["task_id"] for item in data_b["baseline"]["per_task_miss_probability"]}
+        assert t_a["id"] not in baseline_ids
+        assert {t_b1["id"], t_b2["id"]} <= baseline_ids
+        all_moved = {e.get("task_id") for opt in data_b["options"] for e in opt["edits"] if e["type"] == "postpone_task"}
+        assert t_b1["id"] not in all_moved
+        assert t_a["id"] not in all_moved
+
+        # Extra fields on root body or constraints are forbidden (422)
+        res_spoof = await client.post(
+            "/api/rehearsal/options",
+            json={"runs": 20, "user_id": user_a},
+            headers=_auth(user_b),
+        )
+        assert res_spoof.status_code == 422
+
+        res_bad_constraint = await client.post(
+            "/api/rehearsal/options",
+            json={"runs": 20, "constraints": {"latest_end_time": "25:99"}},
+            headers=_auth(user_b),
+        )
+        assert res_bad_constraint.status_code == 422
+
+        res_extra_constraint = await client.post(
+            "/api/rehearsal/options",
+            json={"runs": 20, "constraints": {"owner": user_a}},
+            headers=_auth(user_b),
+        )
+        assert res_extra_constraint.status_code == 422
+
+        # Fresh guest session sees 0 tasks and never leaks Alice's or Bob's tasks
+        _, guest_tok = generate_guest_token()
+        res_guest = await client.post(
+            "/api/rehearsal/options",
+            json={"runs": 15},
+            headers={"x-guest-token": guest_tok},
+        )
+        assert res_guest.status_code == 200
+        guest_data = res_guest.json()
+        assert guest_data["considered_tasks"] == 0
+        assert guest_data["is_safe"] is True
+        assert guest_data["options"] == []
+
+        # Read-only check: Alice's and Bob's tasks are untouched in DB
+        async with pool.acquire() as conn:
+            alice_row = await structured.get_task(conn, t_a["id"])
+            bob_row = await structured.get_task(conn, t_b1["id"])
+            assert alice_row is not None and alice_row["due_date"] == due_soon and alice_row["scheduled_start"] is None
+            assert bob_row is not None and bob_row["due_date"] == due_soon and bob_row["scheduled_start"] is None
+    finally:
+        async with pool.acquire() as conn:
+            if created_ids:
+                await conn.execute("DELETE FROM tasks WHERE id = ANY($1::int[])", created_ids)

@@ -22,6 +22,7 @@ const readSrc = (rel) => fs.readFileSync(path.join(here, '..', 'src', rel), 'utf
 
 const {
   PRIOR_ESTIMATE_LABEL,
+  DEFAULT_REHEARSAL_CONSTRAINTS,
   formatCalibrationLabel,
   formatPercent,
   formatOddsRange,
@@ -36,6 +37,12 @@ const {
   resumePlaybackState,
   getPlaybackAnnouncement,
   getRehearsalViewState,
+  isWeekUnsafe,
+  normalizeHHMM,
+  buildConstraintsPayload,
+  formatLiftPercent,
+  formatOptionCards,
+  getOptionsPanelState,
 } = await import('../src/utils/rehearsal.js')
 const { parseLocation, buildUrl } = await import('../src/router.js')
 const client = await import('../src/api/client.js')
@@ -268,4 +275,83 @@ test('Story-run playback reveals day by day, stops on break day, supports pause/
   assert.equal(clearSt.status, 'stopped')
   assert.equal(clearSt.visibleCount, 4)
   assert.match(getPlaybackAnnouncement(clearSt, clearDays), /Finished revealing all 4 days/)
+})
+
+test('Week 4 constraint payload, unsafe week detection, and option card formatting', () => {
+  assert.equal(isWeekUnsafe(null), false)
+  assert.equal(isWeekUnsafe({ all_deadlines_met_probability: 1.0, most_likely_break_day: null }), false)
+  assert.equal(isWeekUnsafe({ all_deadlines_met_probability: 0.45, most_likely_break_day: '2026-12-10' }), true)
+  assert.equal(isWeekUnsafe({ all_deadlines_met_probability: 0.95, most_likely_break_day: null }), true)
+
+  assert.equal(normalizeHHMM('21:30'), '21:30')
+  assert.equal(normalizeHHMM('99:99', '22:00'), '22:00')
+  assert.equal(formatLiftPercent(0.384), '+38%')
+
+  const payload = buildConstraintsPayload({
+    ...DEFAULT_REHEARSAL_CONSTRAINTS,
+    latestEndTime: '21:00',
+    allowWeekends: false,
+    allowPostpone: true,
+    protectedTaskIds: [5, 5, 12],
+  })
+  assert.deepEqual(payload, {
+    latest_end_time: '21:00',
+    protected_task_ids: [5, 12],
+    allow_weekends: false,
+    allow_postpone: true,
+  })
+
+  assert.equal(getOptionsPanelState({ loading: true, error: null, optionsData: null }), 'loading')
+  assert.equal(getOptionsPanelState({ loading: false, error: 'Fail', optionsData: null }), 'error')
+  assert.equal(getOptionsPanelState({ loading: false, error: null, optionsData: null }), 'idle')
+  assert.equal(getOptionsPanelState({ loading: false, error: null, optionsData: { options: [] } }), 'empty')
+  assert.equal(getOptionsPanelState({ loading: false, error: null, optionsData: { options: [{ option_id: 'opt-1' }] } }), 'ready')
+
+  const cards = formatOptionCards({
+    calibration: { source: 'prior', events: 0 },
+    baseline: { all_deadlines_met_probability: 0.35, wilson_90: { low: 0.28, high: 0.43 } },
+    options: [
+      {
+        option_id: 'opt-1',
+        edit_count: 1,
+        edits: [{ type: 'add_evening_block', description: 'Add weekday evening block on Tue, Dec 8 (18:00–21:00)' }],
+        all_deadlines_met_probability: 0.80,
+        wilson_90: { low: 0.73, high: 0.86 },
+        lift: 0.45,
+        most_likely_break_day: null,
+        break_day_probabilities: {},
+      },
+    ],
+  })
+  assert.equal(cards.length, 1)
+  assert.equal(cards[0].beforeOddsText, '28–43%')
+  assert.equal(cards[0].afterOdds.text, '73–86%')
+  assert.equal(cards[0].liftText, '+45%')
+  assert.equal(cards[0].breakSummary.hasBreak, false)
+})
+
+test('Week 4 Rehearsal options UI, API client, and responsive accessibility wiring', () => {
+  assert.equal(typeof client.fetchRehearsalOptions, 'function')
+
+  const viewSrc = readSrc('components/RehearsalView.jsx')
+  assert.match(viewSrc, /RehearsalOptionsPanel/)
+  assert.match(viewSrc, /isWeekUnsafe\(data\)/)
+  assert.match(viewSrc, /fetchRehearsalOptions/)
+
+  const panelSrc = readSrc('components/rehearsal/RehearsalOptionsPanel.jsx')
+  assert.match(panelSrc, /Find fixes/)
+  assert.match(panelSrc, /Latest finish time/)
+  assert.match(panelSrc, /Weekends allowed/)
+  assert.match(panelSrc, /Postponing allowed/)
+  assert.match(panelSrc, /Don't move/)
+  assert.match(panelSrc, /No change within your rules helps/)
+  assert.match(panelSrc, /Nothing is applied yet/)
+  assert.match(panelSrc, /aria-pressed/)
+  assert.match(panelSrc, /aria-live="polite"/)
+
+  const cssSrc = readSrc('index.css')
+  assert.match(cssSrc, /\.rehearsal-constraints-grid/)
+  assert.match(cssSrc, /\.rehearsal-options-grid/)
+  assert.match(cssSrc, /\.rehearsal-protect-btn[\s\S]*?min-height:\s*44px/)
+  assert.match(cssSrc, /@media \(max-width:\s*640px\)[\s\S]*?\.rehearsal-constraints-grid/)
 })

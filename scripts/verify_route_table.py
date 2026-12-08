@@ -174,6 +174,7 @@ KNOWN_ROUTE_METADATA = {
     ("/opportunities/{opportunity_id}/company-intel/refresh", "POST"): ("_get_current_identity", "Company intel refresh alias endpoint", "test_company_intel_resilience.py::test_async_refresh_job_queue_and_polling"),
     ("/opportunities/{opportunity_id}/job-analysis", "GET"): ("_get_current_identity", "Job analysis alias endpoint", "test_career_copilot.py"),
     ("/api/rehearsal/run", "POST"): ("require_identity + rate_limit", "Loads only caller's open/in-progress tasks, dependencies, and preferences (read-only)", "tests/test_rehearsal_api.py::test_neg_post_rehearsal_run_isolation"),
+    ("/api/rehearsal/options", "POST"): ("require_identity + rate_limit", "Loads only caller's open/in-progress tasks, dependencies, and preferences (read-only); ignores foreign protected_task_ids", "tests/test_rehearsal_api.py::test_neg_post_rehearsal_options_isolation"),
 }
 
 # ---------------------------------------------------------------------------
@@ -257,6 +258,7 @@ NEGATIVE_CROSS_IDENTITY_TESTS = {
 
     # Rehearsal
     ("/api/rehearsal/run", "POST"): "tests/test_rehearsal_api.py::test_neg_post_rehearsal_run_isolation",
+    ("/api/rehearsal/options", "POST"): "tests/test_rehearsal_api.py::test_neg_post_rehearsal_options_isolation",
 }
 
 USER_DATA_ROUTES = set(NEGATIVE_CROSS_IDENTITY_TESTS.keys())

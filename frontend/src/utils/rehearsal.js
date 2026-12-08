@@ -340,3 +340,91 @@ export function getRehearsalViewState({ loading, error, data }) {
   if (totalOpen === 0 && considered === 0) return 'empty'
   return 'ready'
 }
+
+export const DEFAULT_REHEARSAL_CONSTRAINTS = {
+  latestEndTime: '22:00',
+  allowWeekends: true,
+  allowPostpone: true,
+  protectedTaskIds: [],
+}
+
+export function isWeekUnsafe(data) {
+  if (!data) return false
+  if (data.most_likely_break_day) return true
+  const prob = Number(data.all_deadlines_met_probability)
+  return Number.isFinite(prob) && prob < 1
+}
+
+export function normalizeHHMM(raw, fallback = '22:00') {
+  if (typeof raw !== 'string') return fallback
+  const match = raw.trim().match(/^(\d{2}):(\d{2})$/)
+  if (!match) return fallback
+  const hh = Number(match[1])
+  const mm = Number(match[2])
+  if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return fallback
+  return `${match[1]}:${match[2]}`
+}
+
+export function buildConstraintsPayload(constraints = DEFAULT_REHEARSAL_CONSTRAINTS) {
+  const rawIds = Array.isArray(constraints?.protectedTaskIds) ? constraints.protectedTaskIds : []
+  const seen = new Set()
+  const protectedTaskIds = []
+  for (const val of rawIds) {
+    const num = Number(val)
+    if (Number.isInteger(num) && !seen.has(num)) {
+      seen.add(num)
+      protectedTaskIds.push(num)
+    }
+  }
+  return {
+    latest_end_time: normalizeHHMM(constraints?.latestEndTime, '22:00'),
+    protected_task_ids: protectedTaskIds,
+    allow_weekends: Boolean(constraints?.allowWeekends ?? true),
+    allow_postpone: Boolean(constraints?.allowPostpone ?? true),
+  }
+}
+
+export function formatLiftPercent(lift) {
+  const num = Number(lift)
+  if (!Number.isFinite(num)) return '—'
+  const pct = Math.round(num * 100)
+  return pct > 0 ? `+${pct}%` : `${pct}%`
+}
+
+export function formatOptionCards(optionsResponse, fallbackRunData = null) {
+  if (!optionsResponse) return []
+  const calibration = optionsResponse.calibration ?? fallbackRunData?.calibration ?? null
+  const baseline = optionsResponse.baseline ?? fallbackRunData ?? null
+  const beforeOdds = baseline
+    ? formatOddsRange(baseline.wilson_90, baseline.all_deadlines_met_probability, calibration)
+    : { text: '—', lowPct: null, highPct: null, pointPct: null, label: PRIOR_ESTIMATE_LABEL }
+
+  const rawOptions = Array.isArray(optionsResponse.options) ? optionsResponse.options : []
+  return rawOptions.map((opt, idx) => {
+    const edits = Array.isArray(opt.edits) ? opt.edits : []
+    const afterOdds = formatOddsRange(opt.wilson_90, opt.all_deadlines_met_probability, calibration)
+    const breakSummary = formatBreakDaySummary(opt.most_likely_break_day, opt.break_day_probabilities)
+    return {
+      optionId: opt.option_id || `opt-${idx + 1}`,
+      editCount: Number(opt.edit_count) || edits.length,
+      edits: edits.map((e, eIdx) => ({
+        key: `${e.type || 'edit'}-${eIdx}`,
+        type: e.type || 'edit',
+        description: e.description || String(e),
+      })),
+      beforeOddsText: beforeOdds.text,
+      afterOdds,
+      liftText: formatLiftPercent(opt.lift),
+      breakSummary,
+    }
+  })
+}
+
+export function getOptionsPanelState({ loading, error, optionsData }) {
+  if (loading) return 'loading'
+  if (error) return 'error'
+  if (!optionsData) return 'idle'
+  const list = Array.isArray(optionsData.options) ? optionsData.options : []
+  if (list.length === 0) return 'empty'
+  return 'ready'
+}
