@@ -1,6 +1,6 @@
 // Pure URL helpers for the main tab and the Career Copilot sub-tab (?tab=copilot&sub=resume).
 
-export const MAIN_TABS = ['dashboard', 'compass', 'calendar', 'timeline', 'career']
+export const MAIN_TABS = ['dashboard', 'compass', 'calendar', 'rehearsal', 'timeline', 'career']
 export const DEFAULT_TAB = 'dashboard'
 export const CAREER_SUB_TABS = ['radar', 'resume', 'applications']
 export const DEFAULT_CAREER_SUB = 'radar'

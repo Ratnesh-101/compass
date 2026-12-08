@@ -19,6 +19,7 @@ export const RESERVED_ROUTES = [
   'planner',
   'schedule',
   'calendar',
+  'rehearsal',
   'career',
   'radar',
   'internships',
@@ -67,6 +68,9 @@ export function parseLocation(pathname = window.location.pathname, search = wind
   if (queryTab === 'schedule' || queryTab === 'calendar') {
     return { tab: 'calendar', domain: 'all' }
   }
+  if (queryTab === 'rehearsal') {
+    return { tab: 'rehearsal', domain: 'all' }
+  }
   if (queryTab === 'career' || queryTab === 'copilot' || queryTab === 'radar' || queryTab === 'internships') {
     return { tab: 'career', domain: 'all' }
   }
@@ -100,6 +104,11 @@ export function parseLocation(pathname = window.location.pathname, search = wind
   // Pathname routing: Schedule
   if (cleanPath === '/schedule' || cleanPath === '/calendar') {
     return { tab: 'calendar', domain: 'all' }
+  }
+
+  // Pathname routing: Week Rehearsal
+  if (cleanPath === '/rehearsal') {
+    return { tab: 'rehearsal', domain: 'all' }
   }
 
   // Pathname routing: Career Copilot & Internship Radar
@@ -165,6 +174,9 @@ export function buildUrl(tab, domain, shareToken = null) {
   }
   if (tab === 'calendar' || tab === 'schedule') {
     return '/schedule'
+  }
+  if (tab === 'rehearsal') {
+    return '/rehearsal'
   }
   if (tab === 'career' || tab === 'radar' || tab === 'copilot' || tab === 'internships') {
     return '/career'

@@ -48,6 +48,13 @@ function NavIcon({ type }) {
       </svg>
     )
   }
+  if (type === 'rehearsal') {
+    return (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+      </svg>
+    )
+  }
   if (type === 'career') {
     return (
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -65,6 +72,7 @@ const NAV_ITEMS = [
   { key: 'timeline', type: 'timeline', label: 'Timeline', sub: 'Tasks & deadlines' },
   { key: 'compass', type: 'compass', label: 'Compass', sub: 'Assistant & planner' },
   { key: 'calendar', type: 'calendar', label: 'Schedule', sub: 'Calendar & Google sync' },
+  { key: 'rehearsal', type: 'rehearsal', label: 'Rehearsal', sub: 'Stress-test your week' },
   { key: 'career', type: 'career', label: 'Career Copilot', sub: 'Radar, Resumes & Apps' },
 ]
 

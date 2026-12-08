@@ -160,6 +160,7 @@ export function ChatHistorySkeleton({ rows = 6 }) {
 
 const LABELS = {
   career: 'Career Copilot',
+  rehearsal: 'Week Rehearsal',
   dashboard: 'dashboard',
   timeline: 'timeline',
   chat: 'chat',

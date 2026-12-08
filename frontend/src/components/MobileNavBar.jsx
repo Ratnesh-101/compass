@@ -16,6 +16,7 @@ export default function MobileNavBar({
   const isTimelineActive = activeTab === 'timeline'
   const isCompassActive = activeTab === 'compass' || activeTab === 'assistant' || activeTab === 'planner' || activeTab === 'agent'
   const isCalendarActive = activeTab === 'calendar'
+  const isRehearsalActive = activeTab === 'rehearsal'
   const isCareerActive = activeTab === 'career' || activeTab === 'radar'
 
   return (
@@ -249,7 +250,58 @@ export default function MobileNavBar({
         </span>
       </button>
 
-      {/* 5. Career Copilot */}
+      {/* 5. Week Rehearsal */}
+      <button
+        id="mobile-tab-rehearsal"
+        type="button"
+        onClick={() => onSelectTab('rehearsal')}
+        className={`mobile-nav-item ${isRehearsalActive ? 'active' : ''}`}
+        aria-label="Week Rehearsal"
+        aria-current={isRehearsalActive ? 'page' : undefined}
+        style={{
+          flex: 1,
+          minWidth: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: 'transparent',
+          border: 'none',
+          cursor: 'pointer',
+          padding: '6px 0',
+          gap: '3px',
+          color: isRehearsalActive ? 'var(--text-primary)' : 'var(--text-muted)',
+          transition: 'color 0.15s ease',
+          minHeight: '48px',
+        }}
+      >
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: '28px',
+            height: '24px',
+            borderRadius: '6px',
+            background: isRehearsalActive ? 'var(--bg-card-soft)' : 'transparent',
+          }}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+          </svg>
+        </span>
+        <span
+          style={{
+            fontSize: '10.5px',
+            fontWeight: isRehearsalActive ? '600' : '500',
+            letterSpacing: '0.01em',
+          }}
+        >
+          Rehearsal
+        </span>
+      </button>
+
+      {/* 6. Career Copilot */}
       <button
         id="mobile-tab-career"
         type="button"

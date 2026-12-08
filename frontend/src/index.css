@@ -1229,7 +1229,8 @@ textarea {
   #calendar-theme-toggle,
   #compass-theme-toggle,
   #northstar-theme-toggle,
-  #career-theme-toggle {
+  #career-theme-toggle,
+  #rehearsal-theme-toggle {
     display: none !important;
   }
 
@@ -2573,6 +2574,25 @@ textarea {
 
 
 
+
+/* Week Rehearsal 7-day timeline grid */
+.rehearsal-week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 1100px) {
+  .rehearsal-week-grid {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .rehearsal-week-grid {
+    grid-template-columns: 1fr;
+  }
+}
 
 /* Application Center: 44px minimum touch targets on phones */
 @media (max-width: 767px) {
