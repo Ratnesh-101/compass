@@ -22,11 +22,19 @@ const readSrc = (rel) => fs.readFileSync(path.join(here, '..', 'src', rel), 'utf
 
 const {
   PRIOR_ESTIMATE_LABEL,
+  formatCalibrationLabel,
   formatPercent,
   formatOddsRange,
   formatBreakDaySummary,
   groupSampleBlocksByDay,
+  formatUnplacedSampleTasks,
   formatTaskRiskList,
+  createIdlePlaybackState,
+  startPlaybackState,
+  stepPlaybackState,
+  pausePlaybackState,
+  resumePlaybackState,
+  getPlaybackAnnouncement,
   getRehearsalViewState,
 } = await import('../src/utils/rehearsal.js')
 const { parseLocation, buildUrl } = await import('../src/router.js')
@@ -146,4 +154,118 @@ test('Rehearsal route, nav, lazy loading, and API client wiring', () => {
   assert.match(viewSrc, /Rehearse my week/)
   assert.match(viewSrc, /No open tasks/)
   assert.match(viewSrc, /PRIOR_ESTIMATE_LABEL/)
+
+  const timelineSrc = readSrc('components/rehearsal/RehearsalTimeline.jsx')
+  assert.match(timelineSrc, /Play the week/)
+  assert.match(timelineSrc, /Pause/)
+  assert.match(timelineSrc, /Replay/)
+  assert.match(timelineSrc, /prefers-reduced-motion: reduce/)
+  assert.match(timelineSrc, /aria-live="polite"/)
+  assert.match(timelineSrc, /Could not be placed in this sample run/)
+
+  const cssSrc = readSrc('index.css')
+  assert.match(cssSrc, /\.rehearsal-block-title[\s\S]*?-webkit-line-clamp:\s*2/)
+})
+
+test('formatCalibrationLabel and formatOddsRange switch honestly between prior and history', () => {
+  assert.equal(formatCalibrationLabel(null), 'prior-based estimate')
+  assert.equal(formatCalibrationLabel({ source: 'prior', events: 14 }), 'prior-based estimate')
+  assert.equal(formatCalibrationLabel({ source: 'history', events: 22 }), 'from your last 22 task events')
+
+  const histOdds = formatOddsRange({ low: 0.4, high: 0.6 }, 0.5, { source: 'history', events: 18 })
+  assert.equal(histOdds.label, 'from your last 18 task events')
+})
+
+test('groupSampleBlocksByDay preserves part/parts and formatUnplacedSampleTasks formats unplaced entries', () => {
+  const grouped = groupSampleBlocksByDay(
+    ['2026-12-07'],
+    [
+      {
+        task_id: 42,
+        title: 'Long Build',
+        domain: 'code',
+        duration_minutes: 120,
+        part: 2,
+        parts: 5,
+        scheduled_start: '2026-12-07T09:00:00Z',
+        scheduled_end: '2026-12-07T11:00:00Z',
+      },
+    ],
+    {},
+    null,
+    'UTC'
+  )
+  assert.equal(grouped[0].blocks[0].part, 2)
+  assert.equal(grouped[0].blocks[0].parts, 5)
+
+  const unplaced = formatUnplacedSampleTasks([
+    {
+      task_id: 42,
+      title: 'Long Build',
+      domain: 'code',
+      duration_minutes: 240,
+      due_date: '2026-12-08',
+      parts: 5,
+      unplaced_parts: [4, 5],
+      reason: 'Cannot be scheduled before deadline with current calendar load.',
+    },
+  ])
+  assert.equal(unplaced.length, 1)
+  assert.equal(unplaced[0].partSummary, 'Parts 4, 5 of 5')
+  assert.equal(unplaced[0].durationMinutes, 240)
+  assert.equal(unplaced[0].dueLabel, 'Tue, Dec 8')
+})
+
+test('Story-run playback reveals day by day, stops on break day, supports pause/resume, and respects reduced motion', () => {
+  const days = [
+    { dateKey: '2026-12-07', fullLabel: 'Mon, Dec 7', isBreakDay: false, breakProbText: '0%' },
+    { dateKey: '2026-12-08', fullLabel: 'Tue, Dec 8', isBreakDay: false, breakProbText: '0%' },
+    { dateKey: '2026-12-09', fullLabel: 'Wed, Dec 9', isBreakDay: true, breakProbText: '64%' },
+    { dateKey: '2026-12-10', fullLabel: 'Thu, Dec 10', isBreakDay: false, breakProbText: '10%' },
+  ]
+
+  const idle = createIdlePlaybackState(days)
+  assert.equal(idle.status, 'idle')
+  assert.equal(idle.visibleCount, 4)
+
+  // Step-by-step playback stops with emphasis on break day (index 2)
+  let st = startPlaybackState(days, false)
+  assert.equal(st.status, 'playing')
+  assert.equal(st.currentIndex, 0)
+  assert.equal(st.visibleCount, 1)
+
+  st = stepPlaybackState(st, days, false)
+  assert.equal(st.status, 'playing')
+  assert.equal(st.currentIndex, 1)
+  assert.equal(st.visibleCount, 2)
+
+  // Pause & resume mid-playback
+  st = pausePlaybackState(st)
+  assert.equal(st.status, 'paused')
+  assert.match(getPlaybackAnnouncement(st, days), /Paused on day 2 of 4/)
+  st = resumePlaybackState(st, days, false)
+  assert.equal(st.status, 'playing')
+
+  // Next step hits break day -> stops
+  st = stepPlaybackState(st, days, false)
+  assert.equal(st.status, 'stopped')
+  assert.equal(st.currentIndex, 2)
+  assert.equal(st.visibleCount, 3)
+  assert.match(getPlaybackAnnouncement(st, days), /Stopped on Wed, Dec 9: most likely break day \(64%\)/)
+
+  // Reduced motion: shows everything at once and highlights break day immediately
+  const reduced = startPlaybackState(days, true)
+  assert.equal(reduced.status, 'stopped')
+  assert.equal(reduced.currentIndex, 2)
+  assert.equal(reduced.visibleCount, 4)
+
+  // Clear week (no break day): steps through all days and stops at end
+  const clearDays = days.map((d) => ({ ...d, isBreakDay: false }))
+  let clearSt = startPlaybackState(clearDays, false)
+  clearSt = stepPlaybackState(clearSt, clearDays, false)
+  clearSt = stepPlaybackState(clearSt, clearDays, false)
+  clearSt = stepPlaybackState(clearSt, clearDays, false)
+  assert.equal(clearSt.status, 'stopped')
+  assert.equal(clearSt.visibleCount, 4)
+  assert.match(getPlaybackAnnouncement(clearSt, clearDays), /Finished revealing all 4 days/)
 })

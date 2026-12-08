@@ -1,8 +1,19 @@
-// Pure formatting and grouping helpers for the Week Rehearsal view.
+// Pure formatting, grouping, calibration-label, and playback helpers for Week Rehearsal.
 
 import { zonedDateKey } from './userTimezone.js'
 
 export const PRIOR_ESTIMATE_LABEL = 'prior-based estimate'
+export const PLAYBACK_STEP_MS = 650
+
+export function formatCalibrationLabel(calibration = null) {
+  if (calibration?.source === 'history') {
+    const count = Number(calibration.events)
+    if (Number.isFinite(count) && count >= 0) {
+      return `from your last ${Math.round(count)} task events`
+    }
+  }
+  return PRIOR_ESTIMATE_LABEL
+}
 
 export function formatPercent(prob) {
   if (prob === null || prob === undefined || prob === '') return '—'
@@ -12,7 +23,8 @@ export function formatPercent(prob) {
   return `${Math.round(clamped * 100)}%`
 }
 
-export function formatOddsRange(wilson90, pointProb = null) {
+export function formatOddsRange(wilson90, pointProb = null, calibration = null) {
+  const label = formatCalibrationLabel(calibration)
   const hasLow = wilson90?.low !== null && wilson90?.low !== undefined && wilson90?.low !== ''
   const hasHigh = wilson90?.high !== null && wilson90?.high !== undefined && wilson90?.high !== ''
   const lowRaw = hasLow ? Number(wilson90.low) : NaN
@@ -26,7 +38,7 @@ export function formatOddsRange(wilson90, pointProb = null) {
       lowPct: null,
       highPct: null,
       pointPct: Number.isFinite(pointRaw) ? Math.round(Math.max(0, Math.min(1, pointRaw)) * 100) : null,
-      label: PRIOR_ESTIMATE_LABEL,
+      label,
     }
   }
   const lowPct = Math.round(Math.max(0, Math.min(1, lowRaw)) * 100)
@@ -42,7 +54,7 @@ export function formatOddsRange(wilson90, pointProb = null) {
     lowPct: lo,
     highPct: hi,
     pointPct,
-    label: PRIOR_ESTIMATE_LABEL,
+    label,
   }
 }
 
@@ -135,6 +147,8 @@ export function groupSampleBlocksByDay(
       domain: String(block.domain || 'general').toLowerCase(),
       priority: String(block.priority || 'medium').toLowerCase(),
       durationMinutes: Number(block.duration_minutes) || 60,
+      part: Number(block.part) || 1,
+      parts: Number(block.parts) || 1,
       scheduledStart: block.scheduled_start,
       scheduledEnd: block.scheduled_end,
       timeLabel: formatTimeRange(block.scheduled_start, block.scheduled_end, timeZone),
@@ -159,6 +173,35 @@ export function groupSampleBlocksByDay(
       breakProb,
       breakProbText: formatPercent(breakProb),
       blocks,
+    }
+  })
+}
+
+export function formatUnplacedSampleTasks(unassigned = []) {
+  const items = Array.isArray(unassigned) ? unassigned : []
+  return items.map((item, idx) => {
+    const parts = Number(item.parts) || 1
+    const unplacedParts = Array.isArray(item.unplaced_parts) ? item.unplaced_parts : []
+    let partSummary = null
+    if (parts > 1 && unplacedParts.length > 0) {
+      partSummary = unplacedParts.length === 1
+        ? `Part ${unplacedParts[0]} of ${parts}`
+        : `Parts ${unplacedParts.join(', ')} of ${parts}`
+    }
+    const dueRaw = item.due_date || item.due_at || null
+    const dueLabel = dueRaw ? formatDayLabel(String(dueRaw).slice(0, 10)).fullLabel : 'No deadline'
+    return {
+      key: item.task_id ?? `unplaced-${idx}-${item.title || 'task'}`,
+      taskId: item.task_id ?? null,
+      title: item.title || 'Untitled task',
+      domain: String(item.domain || 'general').toLowerCase(),
+      priority: String(item.priority || 'medium').toLowerCase(),
+      durationMinutes: Number(item.duration_minutes) || 0,
+      dueLabel,
+      parts,
+      unplacedParts,
+      partSummary,
+      reason: item.reason || 'Could not fit before deadline or within free windows.',
     }
   })
 }
@@ -199,6 +242,93 @@ export function formatTaskRiskList(perTaskMissProb = []) {
       if (b.missProb !== a.missProb) return b.missProb - a.missProb
       return String(a.title).localeCompare(String(b.title))
     })
+}
+
+export function getBreakDayIndex(days = []) {
+  if (!Array.isArray(days)) return -1
+  return days.findIndex((day) => Boolean(day?.isBreakDay))
+}
+
+export function getPlaybackStopIndex(days = []) {
+  if (!Array.isArray(days) || days.length === 0) return -1
+  const breakIdx = getBreakDayIndex(days)
+  return breakIdx >= 0 ? breakIdx : days.length - 1
+}
+
+export function createIdlePlaybackState(days = []) {
+  const len = Array.isArray(days) ? days.length : 0
+  return {
+    status: 'idle',
+    currentIndex: len > 0 ? len - 1 : -1,
+    visibleCount: len,
+  }
+}
+
+export function startPlaybackState(days = [], reducedMotion = false) {
+  const len = Array.isArray(days) ? days.length : 0
+  if (len === 0) return createIdlePlaybackState(days)
+  const stopIdx = getPlaybackStopIndex(days)
+  if (reducedMotion) {
+    return { status: 'stopped', currentIndex: stopIdx, visibleCount: len }
+  }
+  if (stopIdx === 0) {
+    return { status: 'stopped', currentIndex: 0, visibleCount: 1 }
+  }
+  return { status: 'playing', currentIndex: 0, visibleCount: 1 }
+}
+
+export function stepPlaybackState(state, days = [], reducedMotion = false) {
+  const len = Array.isArray(days) ? days.length : 0
+  if (len === 0) return createIdlePlaybackState(days)
+  const stopIdx = getPlaybackStopIndex(days)
+  if (reducedMotion) {
+    return { status: 'stopped', currentIndex: stopIdx, visibleCount: len }
+  }
+  if (state?.status !== 'playing') return state
+  const nextIdx = Math.min(stopIdx, (state.currentIndex ?? -1) + 1)
+  return {
+    status: nextIdx >= stopIdx ? 'stopped' : 'playing',
+    currentIndex: nextIdx,
+    visibleCount: nextIdx + 1,
+  }
+}
+
+export function pausePlaybackState(state) {
+  if (state?.status === 'playing') {
+    return { ...state, status: 'paused' }
+  }
+  return state
+}
+
+export function resumePlaybackState(state, days = [], reducedMotion = false) {
+  if (state?.status !== 'paused') return state
+  const len = Array.isArray(days) ? days.length : 0
+  const stopIdx = getPlaybackStopIndex(days)
+  if (reducedMotion) {
+    return { status: 'stopped', currentIndex: stopIdx, visibleCount: len }
+  }
+  if (state.currentIndex >= stopIdx) {
+    return { status: 'stopped', currentIndex: stopIdx, visibleCount: stopIdx + 1 }
+  }
+  return { ...state, status: 'playing' }
+}
+
+export function getPlaybackAnnouncement(state, days = []) {
+  if (!Array.isArray(days) || days.length === 0 || !state) return ''
+  const day = days[state.currentIndex]
+  if (state.status === 'idle') return ''
+  if (!day) return ''
+  const dayNum = state.currentIndex + 1
+  if (state.status === 'stopped') {
+    if (day.isBreakDay) {
+      return `Stopped on ${day.fullLabel}: most likely break day (${day.breakProbText}).`
+    }
+    return `Finished revealing all ${days.length} days with no break day expected.`
+  }
+  if (state.status === 'paused') {
+    return `Paused on day ${dayNum} of ${days.length}: ${day.fullLabel}.`
+  }
+  return `Day ${dayNum} of ${days.length}: ${day.fullLabel}.`
 }
 
 export function getRehearsalViewState({ loading, error, data }) {

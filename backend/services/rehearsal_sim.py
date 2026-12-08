@@ -33,7 +33,10 @@ _WILSON_Z_90 = 1.6448536269514722
 DEFAULT_REHEARSAL_RUNS = 200
 MAX_REHEARSAL_RUNS = 500
 MAX_REHEARSAL_TASKS = 40
+DEFAULT_MAX_CHUNK_MINUTES = 120
+MIN_CHUNK_MINUTES = 15
 PRIOR_CALIBRATION_SOURCE = "prior"
+HISTORY_CALIBRATION_SOURCE = "history"
 
 
 @dataclass(frozen=True)
@@ -67,15 +70,7 @@ DEFAULT_DOMAIN_OVERRUN_PRIORS: Dict[str, DomainOverrunPrior] = {
     "other": DomainOverrunPrior(low=0.90, mode=1.10, high=1.50, source=PRIOR_CALIBRATION_SOURCE),
 }
 
-OverrunSpec = Union[
-    DomainOverrunPrior,
-    Mapping[str, float],
-    Tuple[float, float, float],
-    Sequence[float],
-    Callable[[float], float],
-    float,
-    int,
-]
+OverrunSpec = Union[DomainOverrunPrior, Mapping[str, float], Tuple[float, float, float], Sequence[float], Callable[[float], float], float, int]
 
 
 def draw_unit_uniform(seed: Union[int, str], run_index: int, task_key: Any) -> float:
@@ -184,72 +179,198 @@ def _build_single_run_tasks(
     return run_tasks
 
 
+def _try_int(val: Any) -> Optional[int]:
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return None
+
+
+def _split_duration_into_chunks(total_minutes: int, max_chunk_minutes: int, min_chunk_minutes: int = MIN_CHUNK_MINUTES) -> List[int]:
+    """Split a duration into chunks <= max_chunk_minutes without tiny remainders below min_chunk_minutes."""
+    total, cap = max(1, int(total_minutes)), max(1, int(max_chunk_minutes))
+    if total <= cap:
+        return [total]
+    n = math.ceil(total / cap)
+    if total >= n * min_chunk_minutes and cap >= 2 * min_chunk_minutes:
+        rem = total - cap * (n - 1)
+        chunks = [cap] * (n - 1) + [rem]
+        if rem < min_chunk_minutes:
+            need = min_chunk_minutes - rem
+            chunks[-2] -= need
+            chunks[-1] += need
+        return chunks
+    base, extra = divmod(total, n)
+    return [base + (1 if i < extra else 0) for i in range(n)]
+
+
+def _compute_chunk_cap(windows: Sequence[TimeWindow], max_chunk_minutes: int) -> int:
+    cap = max(1, int(max_chunk_minutes))
+    longest = max((w.duration_minutes for w in windows), default=0)
+    return min(cap, longest) if longest > 0 else cap
+
+
+def _expand_run_tasks_into_chunks(
+    run_tasks: Sequence[Mapping[str, Any]], *, dependencies: Optional[Mapping[int, Sequence[int]]], chunk_cap: int,
+) -> Tuple[List[Dict[str, Any]], Dict[int, List[int]], Dict[int, Tuple[Any, Any, int, int]], Dict[Any, int]]:
+    """Split oversized durations into dependency-chained chunks in canonical task-key order."""
+    used_ids = {
+        i for i in (
+            [_try_int(t.get("id")) for t in run_tasks]
+            + [_try_int(p) for t in run_tasks for p in (t.get("depends_on") or [])]
+            + ([_try_int(k) for k in dependencies] if dependencies else [])
+            + ([_try_int(v) for vals in dependencies.values() for v in vals] if dependencies else [])
+        ) if i is not None
+    }
+    next_id = max(used_ids, default=0) + 1
+    indexed = sorted(
+        (
+            ((0, _try_int(t.get("id"))) if _try_int(t.get("id")) is not None else (1, _task_crn_key(t, idx)), idx, t)
+            for idx, t in enumerate(run_tasks)
+        ),
+        key=lambda item: (item[0], item[1]),
+    )
+    chunk_tasks: List[Dict[str, Any]] = []
+    sim_id_meta: Dict[int, Tuple[Any, Any, int, int]] = {}
+    expected_parts: Dict[Any, int] = {}
+    first_chunk, last_chunk, chains = {}, {}, []
+    for _, idx, t in indexed:
+        real_id, int_id = t.get("id"), _try_int(t.get("id"))
+        task_key = real_id if real_id is not None else _task_crn_key(t, idx)
+        durations = _split_duration_into_chunks(int(t["duration_minutes"]), chunk_cap)
+        parts = len(durations)
+        expected_parts[task_key] = parts
+        if parts == 1:
+            sim_ids: List[Optional[int]] = [int_id]
+        else:
+            head = int_id if int_id is not None else next_id
+            if int_id is None:
+                next_id += 1
+            sim_ids = [head] + list(range(next_id, next_id + parts - 1))
+            next_id += parts - 1
+            chains.append([sid for sid in sim_ids if sid is not None])
+        if int_id is not None and sim_ids[0] is not None and sim_ids[-1] is not None:
+            first_chunk[int_id], last_chunk[int_id] = sim_ids[0], sim_ids[-1]
+        for part_num, (sid, dur) in enumerate(zip(sim_ids, durations), start=1):
+            c = dict(t)
+            c["id"], c["duration_minutes"] = sid, dur
+            c.pop("depends_on", None)
+            chunk_tasks.append(c)
+            if sid is not None:
+                sim_id_meta[sid] = (task_key, real_id, part_num, parts)
+
+    sim_deps: Dict[int, List[int]] = {}
+    def _add_prereqs(target_id: Optional[int], prereqs: Sequence[Any]) -> None:
+        tc = first_chunk.get(target_id) if target_id is not None else None
+        if tc is None:
+            return
+        bucket = sim_deps.setdefault(tc, [])
+        for raw_p in prereqs:
+            pid = _try_int(raw_p)
+            if pid is not None:
+                mapped = last_chunk.get(pid, pid)
+                if mapped not in bucket:
+                    bucket.append(mapped)
+
+    if dependencies:
+        for k, vals in dependencies.items():
+            _add_prereqs(_try_int(k), vals)
+    for t in run_tasks:
+        if t.get("depends_on"):
+            _add_prereqs(_try_int(t.get("id")), t["depends_on"])
+    for chain in chains:
+        for prev_id, nxt_id in zip(chain, chain[1:]):
+            bucket = sim_deps.setdefault(nxt_id, [])
+            if prev_id not in bucket:
+                bucket.append(prev_id)
+    return chunk_tasks, sim_deps, sim_id_meta, expected_parts
+
+
+def _remap_allocation_to_real_tasks(
+    allocation: Mapping[str, Any], sim_id_meta: Mapping[int, Tuple[Any, Any, int, int]], tasks: Sequence[Mapping[str, Any]],
+) -> Tuple[Dict[str, Any], Dict[Any, List[Dict[str, Any]]]]:
+    """Translate chunked scheduler output back to real task_ids with part/parts metadata."""
+    anon_lookup = {str(t.get("title") or ""): (_task_crn_key(t, i), None) for i, t in enumerate(tasks) if t.get("id") is None}
+    domain_by_key = {(t.get("id") if t.get("id") is not None else _task_crn_key(t, i)): str(t.get("domain") or "general").lower().strip() for i, t in enumerate(tasks)}
+
+    def _meta(row: Mapping[str, Any]) -> Tuple[Any, Any, int, int]:
+        sid = _try_int(row.get("task_id"))
+        if sid is not None and sid in sim_id_meta:
+            return sim_id_meta[sid]
+        tk, rid = anon_lookup.get(str(row.get("title") or ""), (str(row.get("title") or ""), row.get("task_id")))
+        return tk, rid, 1, 1
+
+    scheduled_by_key: Dict[Any, List[Dict[str, Any]]] = {}
+    remapped_scheduled: List[Dict[str, Any]] = []
+    for s in allocation.get("scheduled", []):
+        tk, rid, part, parts = _meta(s)
+        item = {**s, "task_id": rid, "part": part, "parts": parts}
+        scheduled_by_key.setdefault(tk, []).append(item)
+        remapped_scheduled.append(item)
+
+    unassigned_map: Dict[Any, Dict[str, Any]] = {}
+    for u in allocation.get("unassigned", []):
+        tk, rid, part, parts = _meta(u)
+        if tk not in unassigned_map:
+            unassigned_map[tk] = {**u, "task_id": rid, "domain": domain_by_key.get(tk, "general"), "parts": parts, "unplaced_parts": [part]}
+        else:
+            unassigned_map[tk]["duration_minutes"] = int(unassigned_map[tk].get("duration_minutes") or 0) + int(u.get("duration_minutes") or 0)
+            if part not in unassigned_map[tk]["unplaced_parts"]:
+                unassigned_map[tk]["unplaced_parts"].append(part)
+    for entry in unassigned_map.values():
+        entry["unplaced_parts"].sort()
+
+    conflicts, seen_c = [], set()
+    for c in allocation.get("conflicts", []):
+        tk, rid, _, _ = _meta(c)
+        if tk not in seen_c:
+            seen_c.add(tk)
+            conflicts.append({**c, "task_id": rid})
+
+    return {"scheduled": remapped_scheduled, "unassigned": list(unassigned_map.values()), "conflicts": conflicts, "summary": allocation.get("summary", "")}, scheduled_by_key
+
+
 def _evaluate_run_misses(
-    tasks: Sequence[Mapping[str, Any]],
-    allocation: Mapping[str, Any],
-    *,
-    zone: Any,
-    now_local_date: date,
-    last_window_local_date: date,
+    tasks: Sequence[Mapping[str, Any]], scheduled_by_task_key: Mapping[Any, Sequence[Mapping[str, Any]]],
+    expected_parts_by_key: Mapping[Any, int], *, zone: Any, now_local_date: date, last_window_local_date: date,
 ) -> Tuple[List[Any], Optional[date]]:
     """Return ``(missed_task_keys, first_break_day)`` for one simulated run."""
-    scheduled_by_key: Dict[Tuple[int, Any], Dict[str, Any]] = {}
-    for s in allocation.get("scheduled", []):
-        tid = s.get("task_id")
-        if tid is not None:
-            scheduled_by_key[(0, str(tid))] = s
-        else:
-            scheduled_by_key[(1, s.get("title"))] = s
-
-    missed_keys: List[Any] = []
-    break_days: List[date] = []
-
+    missed_keys, break_days = [], []
     for idx, t in enumerate(tasks):
         tid = t.get("id")
-        lookup = (0, str(tid)) if tid is not None else (1, t.get("title"))
-        slot = scheduled_by_key.get(lookup)
+        task_key = tid if tid is not None else _task_crn_key(t, idx)
+        placed_slots = scheduled_by_task_key.get(task_key, [])
+        expected_parts = expected_parts_by_key.get(task_key, 1)
         due_limit = normalize_task_deadline(_raw_due(dict(t)), zone=zone)
-
-        is_miss = False
-        if slot is None:
-            is_miss = True
-        elif due_limit is not None:
-            slot_end = _ensure_utc(slot["scheduled_end"])
-            if slot_end > due_limit:
-                is_miss = True
-
+        is_miss = len(placed_slots) < expected_parts
+        if not is_miss and due_limit is not None:
+            is_miss = max(_ensure_utc(slot["scheduled_end"]) for slot in placed_slots) > due_limit
         if is_miss:
-            missed_keys.append(tid if tid is not None else _task_crn_key(t, idx))
-            if due_limit is not None:
-                due_local = due_limit.astimezone(zone).date()
-                break_days.append(max(due_local, now_local_date))
-            else:
-                break_days.append(last_window_local_date)
+            missed_keys.append(task_key)
+            break_days.append(max(due_limit.astimezone(zone).date(), now_local_date) if due_limit is not None else last_window_local_date)
+    return missed_keys, (min(break_days) if break_days else None)
 
-    first_break = min(break_days) if break_days else None
-    return missed_keys, first_break
+
+def _resolve_calibration_source(overrun_distributions: Optional[Mapping[str, OverrunSpec]], calibration_source: Optional[str]) -> str:
+    if calibration_source:
+        return str(calibration_source)
+    if overrun_distributions:
+        for spec in overrun_distributions.values():
+            if isinstance(spec, DomainOverrunPrior) and spec.source != PRIOR_CALIBRATION_SOURCE:
+                return spec.source
+    return PRIOR_CALIBRATION_SOURCE
 
 
 def run_rehearsal_simulation(
-    tasks: Sequence[Mapping[str, Any]],
-    free_windows: Sequence[Union[TimeWindow, Mapping[str, Any]]],
-    *,
-    dependencies: Optional[Mapping[int, Sequence[int]]] = None,
-    now: Optional[Union[datetime, str]] = None,
-    tz_name: Optional[str] = None,
-    runs: int = DEFAULT_REHEARSAL_RUNS,
-    seed: Union[int, str] = 42,
-    overrun_distributions: Optional[Mapping[str, OverrunSpec]] = None,
-    buffer_minutes: int = 15,
-    spread_days: bool = False,
-    horizon_days: int = 7,
+    tasks: Sequence[Mapping[str, Any]], free_windows: Sequence[Union[TimeWindow, Mapping[str, Any]]], *,
+    dependencies: Optional[Mapping[int, Sequence[int]]] = None, now: Optional[Union[datetime, str]] = None,
+    tz_name: Optional[str] = None, runs: int = DEFAULT_REHEARSAL_RUNS, seed: Union[int, str] = 42,
+    overrun_distributions: Optional[Mapping[str, OverrunSpec]] = None, calibration_source: Optional[str] = None,
+    buffer_minutes: int = 15, spread_days: bool = False, horizon_days: int = 7, max_chunk_minutes: int = DEFAULT_MAX_CHUNK_MINUTES,
 ) -> Dict[str, Any]:
-    """Run deterministic Monte Carlo simulation over ``allocate_task_slots``.
-
-    Returns probability that every deadline is met, 90% Wilson interval,
-    per-task miss probability, per-local-day first-break-day probabilities,
-    most likely break day (or None), and one representative sample timeline.
-    """
+    """Run deterministic Monte Carlo simulation over ``allocate_task_slots``."""
     if runs < 1:
         raise ValueError("runs must be >= 1")
 
@@ -259,52 +380,39 @@ def run_rehearsal_simulation(
     now_local_date = now_utc.astimezone(zone).date()
 
     windows = _normalize_windows(free_windows)
-    last_window_local_date = (
-        max(w.end.astimezone(zone).date() for w in windows)
-        if windows
-        else (now_local_date + timedelta(days=max(0, horizon_days - 1)))
-    )
+    last_window_local_date = max(w.end.astimezone(zone).date() for w in windows) if windows else (now_local_date + timedelta(days=max(0, horizon_days - 1)))
 
     priors: Dict[str, OverrunSpec] = dict(DEFAULT_DOMAIN_OVERRUN_PRIORS)
     if overrun_distributions:
         for k, v in overrun_distributions.items():
             priors[str(k).lower().strip()] = v
 
-    # Pre-index task metadata deterministically for reporting
-    task_keys: List[Tuple[Any, Mapping[str, Any]]] = []
-    for idx, t in enumerate(tasks):
-        key = t.get("id") if t.get("id") is not None else _task_crn_key(t, idx)
-        task_keys.append((key, t))
-
+    task_keys: List[Tuple[Any, Mapping[str, Any]]] = [
+        (t.get("id") if t.get("id") is not None else _task_crn_key(t, idx), t)
+        for idx, t in enumerate(tasks)
+    ]
     miss_counts: Dict[Any, int] = {key: 0 for key, _ in task_keys}
     break_day_counts: Dict[date, int] = {}
     success_count = 0
-
     failing_runs: List[Tuple[int, Optional[date], int, Dict[str, Any]]] = []
     first_run_record: Optional[Tuple[int, Optional[date], Dict[str, Any]]] = None
 
+    chunk_cap = _compute_chunk_cap(windows, max_chunk_minutes)
+    resolved_source = _resolve_calibration_source(overrun_distributions, calibration_source)
+
     for run_idx in range(runs):
         run_tasks = _build_single_run_tasks(tasks, priors, seed, run_idx)
-        allocation = allocate_task_slots(
-            run_tasks,
-            windows,
-            buffer_minutes=buffer_minutes,
-            dependencies=dependencies,
-            tz_name=safe_tz,
-            now=now_utc,
-            spread_days=spread_days,
+        chunk_tasks, sim_deps, sim_id_meta, expected_parts = _expand_run_tasks_into_chunks(run_tasks, dependencies=dependencies, chunk_cap=chunk_cap)
+        raw_allocation = allocate_task_slots(
+            chunk_tasks, windows, buffer_minutes=buffer_minutes, dependencies=sim_deps, tz_name=safe_tz, now=now_utc, spread_days=spread_days,
         )
+        allocation, scheduled_by_key = _remap_allocation_to_real_tasks(raw_allocation, sim_id_meta, run_tasks)
         missed_keys, first_break = _evaluate_run_misses(
-            run_tasks,
-            allocation,
-            zone=zone,
-            now_local_date=now_local_date,
-            last_window_local_date=last_window_local_date,
+            run_tasks, scheduled_by_key, expected_parts, zone=zone, now_local_date=now_local_date, last_window_local_date=last_window_local_date,
         )
 
         if run_idx == 0:
             first_run_record = (run_idx, first_break, allocation)
-
         if not missed_keys:
             success_count += 1
         else:
@@ -316,28 +424,14 @@ def run_rehearsal_simulation(
 
     p_all_met = round(success_count / float(runs), 6)
     wilson_low, wilson_high = wilson_interval_90(success_count, runs)
+    most_likely_break_date = min(break_day_counts.keys(), key=lambda d: (-break_day_counts[d], d)) if break_day_counts else None
 
-    # Determine most likely break day (highest count; tie-break by earliest date)
-    most_likely_break_date: Optional[date] = None
-    if break_day_counts:
-        most_likely_break_date = min(
-            break_day_counts.keys(),
-            key=lambda d: (-break_day_counts[d], d),
-        )
-
-    # Include all days in the 7-day horizon plus any observed break day outside it
     day_keys_set = {now_local_date + timedelta(days=i) for i in range(max(1, horizon_days))}
     day_keys_set.update(break_day_counts.keys())
-    break_day_probabilities: Dict[str, float] = {
-        d.isoformat(): round(break_day_counts.get(d, 0) / float(runs), 6)
-        for d in sorted(day_keys_set)
-    }
+    break_day_probabilities = {d.isoformat(): round(break_day_counts.get(d, 0) / float(runs), 6) for d in sorted(day_keys_set)}
 
-    # Per-task miss probabilities
-    per_task_miss: List[Dict[str, Any]] = []
-    for key, t in task_keys:
-        raw_due_val = _raw_due(dict(t))
-        per_task_miss.append({
+    per_task_miss = [
+        {
             "task_id": t.get("id"),
             "task_key": key,
             "title": t.get("title") or "Untitled task",
@@ -346,63 +440,42 @@ def run_rehearsal_simulation(
             "duration_minutes": _task_base_minutes(t),
             "due_date": str(t.get("due_date")) if t.get("due_date") else None,
             "due_at": str(t.get("due_at")) if t.get("due_at") else None,
-            "has_deadline": raw_due_val is not None,
+            "has_deadline": _raw_due(dict(t)) is not None,
             "miss_probability": round(miss_counts.get(key, 0) / float(runs), 6),
-        })
+        }
+        for key, t in task_keys
+    ]
 
-    # Representative sample timeline: failing run on most_likely_break_date if any, else first failing run, else run 0
-    chosen_run_idx = 0
-    chosen_break: Optional[date] = None
+    chosen_run_idx, chosen_break = 0, None
     chosen_alloc: Dict[str, Any] = {"scheduled": [], "unassigned": [], "conflicts": [], "summary": ""}
     if failing_runs:
         matching = [r for r in failing_runs if r[1] == most_likely_break_date]
-        pool_candidates = matching if matching else failing_runs
-        # Pick median miss count among matching failing runs for a representative sample
-        pool_sorted = sorted(pool_candidates, key=lambda r: (r[2], r[0]))
-        rep = pool_sorted[len(pool_sorted) // 2]
-        chosen_run_idx, chosen_break, _, chosen_alloc = rep
+        pool_sorted = sorted(matching if matching else failing_runs, key=lambda r: (r[2], r[0]))
+        chosen_run_idx, chosen_break, _, chosen_alloc = pool_sorted[len(pool_sorted) // 2]
     elif first_run_record is not None:
         chosen_run_idx, chosen_break, chosen_alloc = first_run_record
 
     horizon_day_list = [(now_local_date + timedelta(days=i)).isoformat() for i in range(max(1, horizon_days))]
 
     return {
-        "runs": runs,
-        "seed": seed,
-        "timezone": safe_tz,
-        "now": now_utc.isoformat(),
-        "horizon_days": horizon_day_list,
-        "calibration_source": PRIOR_CALIBRATION_SOURCE,
-        "is_prior_based": True,
+        "runs": runs, "seed": seed, "timezone": safe_tz, "now": now_utc.isoformat(), "horizon_days": horizon_day_list,
+        "calibration_source": resolved_source, "is_prior_based": resolved_source == PRIOR_CALIBRATION_SOURCE,
         "all_deadlines_met_probability": p_all_met,
-        "wilson_90": {
-            "low": wilson_low,
-            "high": wilson_high,
-            "confidence": 0.90,
-        },
+        "wilson_90": {"low": wilson_low, "high": wilson_high, "confidence": 0.90},
         "per_task_miss_probability": per_task_miss,
         "break_day_probabilities": break_day_probabilities,
         "most_likely_break_day": most_likely_break_date.isoformat() if most_likely_break_date else None,
         "sample_timeline": {
-            "run_index": chosen_run_idx,
-            "is_failing_run": bool(failing_runs),
+            "run_index": chosen_run_idx, "is_failing_run": bool(failing_runs),
             "first_break_day": chosen_break.isoformat() if chosen_break else None,
-            "scheduled": chosen_alloc.get("scheduled", []),
-            "unassigned": chosen_alloc.get("unassigned", []),
-            "conflicts": chosen_alloc.get("conflicts", []),
-            "summary": chosen_alloc.get("summary", ""),
+            "scheduled": chosen_alloc.get("scheduled", []), "unassigned": chosen_alloc.get("unassigned", []),
+            "conflicts": chosen_alloc.get("conflicts", []), "summary": chosen_alloc.get("summary", ""),
         },
     }
 
 
 __all__ = [
-    "DEFAULT_DOMAIN_OVERRUN_PRIORS",
-    "DEFAULT_REHEARSAL_RUNS",
-    "DomainOverrunPrior",
-    "MAX_REHEARSAL_RUNS",
-    "MAX_REHEARSAL_TASKS",
-    "PRIOR_CALIBRATION_SOURCE",
-    "draw_unit_uniform",
-    "run_rehearsal_simulation",
-    "wilson_interval_90",
+    "DEFAULT_DOMAIN_OVERRUN_PRIORS", "DEFAULT_MAX_CHUNK_MINUTES", "DEFAULT_REHEARSAL_RUNS", "DomainOverrunPrior",
+    "HISTORY_CALIBRATION_SOURCE", "MAX_REHEARSAL_RUNS", "MAX_REHEARSAL_TASKS", "MIN_CHUNK_MINUTES",
+    "PRIOR_CALIBRATION_SOURCE", "draw_unit_uniform", "run_rehearsal_simulation", "wilson_interval_90",
 ]

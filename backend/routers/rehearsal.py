@@ -18,9 +18,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.dependencies import Identity, rate_limit, require_identity
 from backend.memory import structured
 from backend.memory.db import get_pool
+from backend.memory.task_events import list_task_events
 from backend.services.calendar import get_calendar_freebusy
 from backend.services.cognitive_conflicts import estimate_task_effort_hours
 from backend.services.ownership import scope_owner
+from backend.services.rehearsal_calibration import calibrate_overrun_priors
 from backend.services.rehearsal_sim import (
     DEFAULT_REHEARSAL_RUNS,
     MAX_REHEARSAL_RUNS,
@@ -100,6 +102,9 @@ async def run_rehearsal_endpoint(
         )
         all_deps = await structured.get_all_dependencies_map(conn)
         prefs = await structured.get_scheduling_preferences(conn, user_id=ident.id)
+        task_events = await list_task_events(conn, owner)
+
+    calibration = calibrate_overrun_priors(task_events)
 
     open_tasks = [
         dict(t)
@@ -184,6 +189,8 @@ async def run_rehearsal_endpoint(
         tz_name=tz_name,
         runs=req.runs,
         seed=seed_val,
+        overrun_distributions=calibration.priors,
+        calibration_source=calibration.source,
         buffer_minutes=buffer_minutes,
         horizon_days=_HORIZON_DAYS,
     )
@@ -197,6 +204,7 @@ async def run_rehearsal_endpoint(
         "truncation_note": truncation_note,
         "free_windows_count": len(free_windows),
         "calendar_warning": calendar_errors[0] if calendar_errors else None,
+        "calibration": calibration.to_dict(),
         "preferences_used": {
             "work_start_time": str(prefs.get("work_start_time", "09:00:00")),
             "work_end_time": str(prefs.get("work_end_time", "18:00:00")),

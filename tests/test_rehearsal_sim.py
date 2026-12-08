@@ -177,3 +177,118 @@ def test_empty_input_and_priors_metadata():
 
     low, high = wilson_interval_90(0, 0)
     assert (low, high) == (0.0, 0.0)
+
+
+def test_long_task_is_chunked_and_placed_in_empty_week():
+    """A 600-minute task in a 09:00-18:00 week splits into <=120m chunks and succeeds."""
+    now = datetime(2026, 12, 7, 8, 0, tzinfo=timezone.utc)
+    windows = _weekday_windows(now, num_days=5)  # 540 min/day
+    tasks = [
+        {"id": 42, "title": "Capstone Build", "domain": "code", "priority": "high", "duration_minutes": 600, "due_date": "2026-12-11"},
+    ]
+
+    res = run_rehearsal_simulation(tasks, windows, now=now, tz_name="UTC", runs=40, seed=7)
+    assert res["all_deadlines_met_probability"] == 1.0
+    assert res["per_task_miss_probability"][0]["miss_probability"] == 0.0
+
+    blocks = res["sample_timeline"]["scheduled"]
+    assert len(blocks) >= 5
+    assert all(b["task_id"] == 42 for b in blocks)
+    assert all(15 <= b["duration_minutes"] <= 120 for b in blocks)
+    parts_total = blocks[0]["parts"]
+    assert parts_total == len(blocks)
+    assert [b["part"] for b in blocks] == list(range(1, parts_total + 1))
+
+
+def test_chunk_cap_respects_longest_free_window_and_avoids_tiny_remainders():
+    """Chunks never exceed the longest free window and never leave a remainder under 15 min."""
+    now = datetime(2026, 12, 7, 8, 0, tzinfo=timezone.utc)
+    windows = [
+        TimeWindow(start=now.replace(hour=9) + timedelta(days=i), end=now.replace(hour=10, minute=30) + timedelta(days=i))
+        for i in range(4)  # four 90-min windows
+    ]
+    # 200m with fixed 1.0 multiplier and 90m longest window -> [90, 90, 20] (all <= 90 and >= 15)
+    res = run_rehearsal_simulation(
+        [{"id": 5, "title": "Short Windows Task", "domain": "general", "duration_minutes": 200, "due_date": "2026-12-10"}],
+        windows,
+        now=now,
+        tz_name="UTC",
+        runs=10,
+        seed=3,
+        overrun_distributions={"general": 1.0},
+    )
+    assert res["all_deadlines_met_probability"] == 1.0
+    blocks = res["sample_timeline"]["scheduled"]
+    assert [b["duration_minutes"] for b in blocks] == [90, 90, 20]
+    assert [b["part"] for b in blocks] == [1, 2, 3]
+    assert all(b["parts"] == 3 and b["task_id"] == 5 for b in blocks)
+
+    # 130m with 120m max chunk -> [115, 15], never [120, 10]
+    wide_windows = _weekday_windows(now, num_days=2)
+    res_rem = run_rehearsal_simulation(
+        [{"id": 6, "title": "Remainder Check", "domain": "general", "duration_minutes": 130, "due_date": "2026-12-08"}],
+        wide_windows,
+        now=now,
+        tz_name="UTC",
+        runs=5,
+        seed=1,
+        overrun_distributions={"general": 1.0},
+    )
+    blocks_rem = res_rem["sample_timeline"]["scheduled"]
+    assert [b["duration_minutes"] for b in blocks_rem] == [115, 15]
+
+
+def test_chunks_chain_in_order_and_dependents_wait_for_last_chunk():
+    """Split chunks run sequentially and downstream dependents wait for the final chunk."""
+    now = datetime(2026, 12, 7, 8, 0, tzinfo=timezone.utc)
+    windows = _weekday_windows(now, num_days=2)
+    tasks = [
+        {"id": 1, "title": "Split Parent", "domain": "general", "priority": "medium", "duration_minutes": 240, "due_date": "2026-12-08"},
+        {"id": 2, "title": "Child Task", "domain": "general", "priority": "urgent", "duration_minutes": 60, "due_date": "2026-12-08"},
+    ]
+
+    res = run_rehearsal_simulation(
+        tasks,
+        windows,
+        dependencies={2: [1]},
+        now=now,
+        tz_name="UTC",
+        runs=10,
+        seed=1,
+        overrun_distributions={"general": 1.0},
+    )
+    assert res["all_deadlines_met_probability"] == 1.0
+    blocks = res["sample_timeline"]["scheduled"]
+    parent_blocks = sorted([b for b in blocks if b["task_id"] == 1], key=lambda b: b["part"])
+    child_blocks = [b for b in blocks if b["task_id"] == 2]
+    assert len(parent_blocks) == 2
+    assert len(child_blocks) == 1
+    assert parent_blocks[0]["scheduled_end"] < parent_blocks[1]["scheduled_start"]
+    assert parent_blocks[1]["scheduled_end"] < child_blocks[0]["scheduled_start"]
+
+
+def test_partial_chunk_placement_counts_as_miss_and_reports_unassigned():
+    """If any chunk of a split task cannot be placed, the task misses and reports real task_id."""
+    now = datetime(2026, 12, 7, 8, 0, tzinfo=timezone.utc)
+    # Only one 255-min window (fits two 120m chunks with 15m buffer = 255m, leaving 3rd chunk unplaced)
+    windows = [TimeWindow(start=now.replace(hour=9, minute=0), end=now.replace(hour=13, minute=15))]
+    tasks = [
+        {"id": 9, "title": "Partial Overflow", "domain": "general", "duration_minutes": 360, "due_date": "2026-12-07"},
+    ]
+    res = run_rehearsal_simulation(
+        tasks,
+        windows,
+        now=now,
+        tz_name="UTC",
+        runs=5,
+        seed=1,
+        overrun_distributions={"general": 1.0},
+    )
+    assert res["all_deadlines_met_probability"] == 0.0
+    assert res["per_task_miss_probability"][0]["miss_probability"] == 1.0
+    assert len(res["sample_timeline"]["scheduled"]) == 2
+    unassigned = res["sample_timeline"]["unassigned"]
+    assert len(unassigned) == 1
+    assert unassigned[0]["task_id"] == 9
+    assert unassigned[0]["unplaced_parts"] == [3]
+    assert unassigned[0]["parts"] == 3

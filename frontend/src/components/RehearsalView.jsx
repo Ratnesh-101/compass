@@ -1,23 +1,20 @@
 import React, { useState, useMemo, useCallback } from 'react'
-import { Play, AlertTriangle, CheckCircle2, Calendar, Clock, RefreshCw } from 'lucide-react'
+import { Play, AlertTriangle, Calendar, RefreshCw } from 'lucide-react'
 import DarkModeToggle from './DarkModeToggle'
 import { SkeletonRegion, SkeletonBlock, SkeletonText } from './Skeleton'
+import RehearsalSummaryCards from './rehearsal/RehearsalSummaryCards'
+import RehearsalTimeline from './rehearsal/RehearsalTimeline'
+import RehearsalRiskList from './rehearsal/RehearsalRiskList'
 import { runWeekRehearsal } from '../api/client'
 import {
   formatOddsRange,
   formatBreakDaySummary,
   groupSampleBlocksByDay,
+  formatUnplacedSampleTasks,
   formatTaskRiskList,
   getRehearsalViewState,
   PRIOR_ESTIMATE_LABEL,
 } from '../utils/rehearsal'
-
-const RISK_STYLES = {
-  high: { bg: 'var(--danger-bg)', text: 'var(--danger-text)', prefix: '!' },
-  medium: { bg: 'var(--bg-card-soft)', text: 'var(--amber-text)', prefix: '~' },
-  low: { bg: 'var(--bg-card-soft)', text: 'var(--text-secondary)', prefix: '·' },
-  clear: { bg: 'var(--bg-card-soft)', text: 'var(--guide-green-text)', prefix: '✓' },
-}
 
 export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigateToTimeline }) {
   const [data, setData] = useState(null)
@@ -40,7 +37,7 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
   const viewState = useMemo(() => getRehearsalViewState({ loading, error, data }), [loading, error, data])
 
   const odds = useMemo(
-    () => (data ? formatOddsRange(data.wilson_90, data.all_deadlines_met_probability) : null),
+    () => (data ? formatOddsRange(data.wilson_90, data.all_deadlines_met_probability, data.calibration) : null),
     [data]
   )
   const breakSummary = useMemo(
@@ -57,6 +54,10 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
       data.timezone || 'UTC'
     )
   }, [data])
+  const unplacedTasks = useMemo(
+    () => (data ? formatUnplacedSampleTasks(data.sample_timeline?.unassigned) : []),
+    [data]
+  )
   const riskList = useMemo(
     () => (data ? formatTaskRiskList(data.per_task_miss_probability) : []),
     [data]
@@ -65,7 +66,6 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
   return (
     <div style={{ flex: 1, overflowY: 'auto', background: 'var(--bg-app)', padding: '24px' }}>
       <div style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '18px' }}>
-        {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
           <div>
             <h1 style={{ fontSize: '26px', fontWeight: '600', color: 'var(--text-primary)', margin: 0 }}>
@@ -92,7 +92,6 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
           </div>
         </div>
 
-        {/* Idle State */}
         {viewState === 'idle' && (
           <section
             aria-label="Rehearsal introduction"
@@ -111,12 +110,11 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
             </h2>
             <p style={{ color: 'var(--text-secondary)', maxWidth: '640px' }}>
               Runs 200 deterministic simulations over your open tasks and saved schedule preferences using a{' '}
-              <strong>{PRIOR_ESTIMATE_LABEL}</strong> of task overruns. Nothing on your schedule is modified.
+              <strong>{PRIOR_ESTIMATE_LABEL}</strong> of task overruns until 15 task events are recorded. Nothing on your schedule is modified.
             </p>
           </section>
         )}
 
-        {/* Loading State */}
         {viewState === 'loading' && (
           <SkeletonRegion label="Running 200 week simulations" className="sk-tab">
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
@@ -131,7 +129,6 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
           </SkeletonRegion>
         )}
 
-        {/* Error State */}
         {viewState === 'error' && (
           <section
             role="alert"
@@ -162,7 +159,6 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
           </section>
         )}
 
-        {/* Empty State */}
         {viewState === 'empty' && (
           <section
             role="status"
@@ -198,93 +194,9 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
           </section>
         )}
 
-        {/* Ready State */}
         {viewState === 'ready' && data && odds && breakSummary && (
           <>
-            {/* Summary Cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
-              <section
-                aria-label="Deadline odds summary"
-                style={{
-                  background: 'var(--bg-card)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 'var(--radius-card)',
-                  padding: '18px 20px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '8px',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-                  <span className="helper-text" style={{ fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: '12px' }}>
-                    All deadlines met
-                  </span>
-                  <span
-                    style={{
-                      fontSize: '12px',
-                      fontWeight: '600',
-                      padding: '2px 8px',
-                      borderRadius: 'var(--radius-chip)',
-                      background: 'var(--bg-card-soft)',
-                      border: '1px solid var(--border)',
-                      color: 'var(--amber-text)',
-                    }}
-                  >
-                    {odds.label}
-                  </span>
-                </div>
-                <div className="mono" style={{ fontSize: '28px', fontWeight: '600', color: 'var(--text-primary)' }}>
-                  {odds.text}
-                </div>
-                <p className="helper-text">
-                  90% Wilson interval across {data.runs} runs ({data.considered_tasks} task{data.considered_tasks === 1 ? '' : 's'}, {data.timezone}).
-                </p>
-              </section>
-
-              <section
-                aria-label="Most likely break day"
-                style={{
-                  background: breakSummary.hasBreak ? 'var(--danger-bg)' : 'var(--bg-card)',
-                  border: breakSummary.hasBreak ? '2px solid var(--danger-text)' : '1px solid var(--border)',
-                  borderRadius: 'var(--radius-card)',
-                  padding: '18px 20px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '8px',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-                  <span className="helper-text" style={{ fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: '12px', color: breakSummary.hasBreak ? 'var(--danger-text)' : 'var(--text-muted)' }}>
-                    Break day outlook
-                  </span>
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      fontSize: '12px',
-                      fontWeight: '600',
-                      padding: '2px 8px',
-                      borderRadius: 'var(--radius-chip)',
-                      background: 'var(--bg-card)',
-                      border: '1px solid var(--border)',
-                      color: breakSummary.hasBreak ? 'var(--danger-text)' : 'var(--guide-green-text)',
-                    }}
-                  >
-                    {breakSummary.hasBreak ? <AlertTriangle size={13} strokeWidth={1.8} aria-hidden="true" /> : <CheckCircle2 size={13} strokeWidth={1.8} aria-hidden="true" />}
-                    <span>{breakSummary.badgeText}</span>
-                  </span>
-                </div>
-                <div style={{ fontSize: '22px', fontWeight: '600', color: breakSummary.hasBreak ? 'var(--danger-text)' : 'var(--text-primary)' }}>
-                  {breakSummary.dayLabel}
-                </div>
-                <p className="helper-text" style={{ color: breakSummary.hasBreak ? 'var(--danger-text)' : 'var(--text-muted)' }}>
-                  {breakSummary.hasBreak
-                    ? `${breakSummary.probText} of simulated weeks hit their first missed deadline here.`
-                    : 'No simulated run hit a deadline miss in the next 7 days.'}
-                </p>
-              </section>
-            </div>
+            <RehearsalSummaryCards data={data} odds={odds} breakSummary={breakSummary} />
 
             {data.tasks_truncated && data.truncation_note && (
               <div role="note" className="helper-text" style={{ padding: '10px 14px', background: 'var(--bg-card-soft)', border: '1px solid var(--border)', borderRadius: 'var(--radius-card)' }}>
@@ -292,185 +204,9 @@ export default function RehearsalView({ isDarkMode, onToggleDarkMode, onNavigate
               </div>
             )}
 
-            {/* Static 7-Day Sample Timeline */}
-            <section
-              aria-label="Sample 7-day timeline"
-              style={{
-                background: 'var(--bg-card)',
-                border: '1px solid var(--border)',
-                borderRadius: 'var(--radius-card)',
-                padding: '18px 20px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '14px',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                <div>
-                  <h2 style={{ fontSize: '15px', fontWeight: '600', margin: 0 }}>
-                    Sample 7-Day Timeline ({data.sample_timeline?.is_failing_run ? 'representative failing run' : 'sample feasible run'})
-                  </h2>
-                  <p className="helper-text" style={{ marginTop: '2px' }}>
-                    Static preview from run #{(data.sample_timeline?.run_index ?? 0) + 1} showing where work lands before a break.
-                  </p>
-                </div>
-              </div>
+            <RehearsalTimeline data={data} timelineDays={timelineDays} unplacedTasks={unplacedTasks} />
 
-              <div className="rehearsal-week-grid">
-                {timelineDays.map((day) => (
-                  <article
-                    key={day.dateKey}
-                    aria-label={`${day.fullLabel}${day.isBreakDay ? ', Break day' : ''}`}
-                    style={{
-                      background: day.isBreakDay ? 'var(--danger-bg)' : 'var(--bg-card-soft)',
-                      border: day.isBreakDay ? '2px dashed var(--danger-text)' : '1px solid var(--border)',
-                      borderRadius: 'var(--radius-card)',
-                      padding: '12px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '8px',
-                      minWidth: 0,
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '6px' }}>
-                      <div>
-                        <div style={{ fontSize: '13px', fontWeight: '600', color: day.isBreakDay ? 'var(--danger-text)' : 'var(--text-primary)' }}>
-                          {day.weekday}
-                        </div>
-                        <div style={{ fontSize: '12px', color: day.isBreakDay ? 'var(--danger-text)' : 'var(--text-muted)' }}>
-                          {day.dateShort}
-                        </div>
-                      </div>
-                      {day.isBreakDay ? (
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            fontSize: '11px',
-                            fontWeight: '600',
-                            padding: '2px 6px',
-                            borderRadius: '4px',
-                            background: 'var(--bg-card)',
-                            border: '1px solid var(--danger-text)',
-                            color: 'var(--danger-text)',
-                          }}
-                        >
-                          <AlertTriangle size={11} strokeWidth={2} aria-hidden="true" />
-                          <span>Break ({day.breakProbText})</span>
-                        </span>
-                      ) : day.breakProb > 0 ? (
-                        <span className="helper-text" style={{ fontSize: '11px' }}>
-                          {day.breakProbText} break
-                        </span>
-                      ) : null}
-                    </div>
-
-                    {day.blocks.length === 0 ? (
-                      <p className="helper-text" style={{ fontSize: '12px', marginTop: '4px' }}>
-                        No blocks placed
-                      </p>
-                    ) : (
-                      <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '6px', margin: 0, padding: 0 }}>
-                        {day.blocks.map((block, idx) => (
-                          <li
-                            key={`${block.taskId ?? 'b'}-${idx}`}
-                            style={{
-                              background: 'var(--bg-card)',
-                              border: '1px solid var(--border)',
-                              borderRadius: '6px',
-                              padding: '7px 8px',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: '3px',
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
-                              <span className={`domain-swatch swatch-${block.domain || 'general'}`} aria-hidden="true" />
-                              <span style={{ fontSize: '12.5px', fontWeight: '600', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                {block.title}
-                              </span>
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', color: 'var(--text-muted)' }}>
-                              <Clock size={11} strokeWidth={1.8} aria-hidden="true" />
-                              <span>{block.timeLabel}</span>
-                              <span>({block.durationMinutes}m)</span>
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </article>
-                ))}
-              </div>
-            </section>
-
-            {/* Per-Task Risk List */}
-            <section
-              aria-label="Per-task miss risk"
-              style={{
-                background: 'var(--bg-card)',
-                border: '1px solid var(--border)',
-                borderRadius: 'var(--radius-card)',
-                padding: '18px 20px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '12px',
-              }}
-            >
-              <h2 style={{ fontSize: '15px', fontWeight: '600', margin: 0 }}>Task Risk Breakdown</h2>
-              <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '8px', margin: 0, padding: 0 }}>
-                {riskList.map((task) => {
-                  const rs = RISK_STYLES[task.riskLevel] || RISK_STYLES.clear
-                  return (
-                    <li
-                      key={task.taskId}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        flexWrap: 'wrap',
-                        gap: '10px',
-                        padding: '10px 12px',
-                        borderRadius: '6px',
-                        background: 'var(--bg-card-soft)',
-                        border: '1px solid var(--border)',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-                        <span className={`domain-swatch swatch-${task.domain || 'general'}`} aria-hidden="true" />
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--text-primary)' }}>
-                            {task.title}
-                          </div>
-                          <div className="helper-text" style={{ fontSize: '12px' }}>
-                            Due: {task.dueLabel} · Est. {task.durationMinutes}m
-                          </div>
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span
-                          style={{
-                            fontSize: '12px',
-                            fontWeight: '600',
-                            padding: '3px 8px',
-                            borderRadius: 'var(--radius-chip)',
-                            background: rs.bg,
-                            color: rs.text,
-                            border: '1px solid var(--border)',
-                          }}
-                        >
-                          {rs.prefix} {task.riskLabel}
-                        </span>
-                        <span className="mono" style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text-primary)', minWidth: '42px', textAlign: 'right' }}>
-                          {task.missPctText} miss
-                        </span>
-                      </div>
-                    </li>
-                  )
-                })}
-              </ul>
-            </section>
+            <RehearsalRiskList riskList={riskList} />
           </>
         )}
       </div>

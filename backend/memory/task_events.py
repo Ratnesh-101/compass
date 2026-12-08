@@ -99,6 +99,7 @@ async def list_task_events(
         """
         SELECT e.id,
                e.task_id,
+               t.domain,
                e.old_status,
                e.new_status,
                e.old_scheduled_start,

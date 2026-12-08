@@ -55,6 +55,7 @@ async def test_task_events_logs_status_change():
             assert len(events) == 2
 
             assert events[0]["task_id"] == task["id"]
+            assert events[0]["domain"] == "code"
             assert events[0]["old_status"] == "open"
             assert events[0]["new_status"] == "in_progress"
             assert events[0]["old_scheduled_start"] is None

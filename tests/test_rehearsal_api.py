@@ -210,8 +210,84 @@ async def test_rehearsal_uses_preferences_and_excludes_inactive_or_deleted_tasks
         assert body["preferences_used"]["work_days"] == [1, 2, 3, 4, 5, 6, 7]
         assert body["preferences_used"]["work_end_time"] == "21:00:00"
         assert body["calendar_warning"] is None
+        assert body["calibration"]["source"] == "prior"
+        assert body["calibration"]["events"] == 0
     finally:
         async with pool.acquire() as conn:
             await conn.execute("DELETE FROM scheduling_preferences WHERE user_id = $1", user)
+            if created_ids:
+                await conn.execute("DELETE FROM tasks WHERE id = ANY($1::int[])", created_ids)
+
+
+@pytest.mark.asyncio
+async def test_rehearsal_calibration_history_and_cross_user_isolation(client: AsyncClient):
+    """Caller's >=15 task_events calibrate priors; another user's events never leak into caller."""
+    alice = f"alice_cal_{uuid.uuid4().hex[:6]}@example.com"
+    bob = f"bob_cal_{uuid.uuid4().hex[:6]}@example.com"
+    pool = await get_pool()
+    created_ids: list[int] = []
+    due_soon = (datetime.now(timezone.utc) + timedelta(days=3)).date()
+
+    try:
+        async with pool.acquire() as conn:
+            # Create 16 events for Alice (via 16 tasks pushed to overdue) + 1 open task to rehearse
+            for i in range(16):
+                t = await structured.create_task(
+                    conn,
+                    domain="code",
+                    title=f"Alice Past {i}",
+                    due_date=due_soon,
+                    status="open",
+                    priority="medium",
+                    duration_minutes=60,
+                    user_id=alice,
+                )
+                created_ids.append(t["id"])
+                await structured.update_task_status(conn, t["id"], "overdue", owner_id=alice)
+
+            t_alice_open = await structured.create_task(
+                conn,
+                domain="code",
+                title="Alice Active",
+                due_date=due_soon,
+                status="open",
+                priority="high",
+                duration_minutes=90,
+                user_id=alice,
+            )
+            t_bob_open = await structured.create_task(
+                conn,
+                domain="code",
+                title="Bob Active",
+                due_date=due_soon,
+                status="open",
+                priority="high",
+                duration_minutes=90,
+                user_id=bob,
+            )
+            created_ids.extend([t_alice_open["id"], t_bob_open["id"]])
+
+        # Alice has 16 events -> history-calibrated
+        res_alice = await client.post("/api/rehearsal/run?tz=UTC", json={"runs": 20, "seed": 5}, headers=_auth(alice))
+        assert res_alice.status_code == 200
+        body_a = res_alice.json()
+        assert body_a["is_prior_based"] is False
+        assert body_a["calibration_source"] == "history"
+        assert body_a["calibration"]["source"] == "history"
+        assert body_a["calibration"]["events"] == 16
+        assert body_a["calibration"]["per_domain"]["code"]["n"] == 16
+        assert body_a["calibration"]["per_domain"]["code"]["slips"] == 16
+
+        # Bob has 0 events -> Alice's 16 events MUST NOT affect Bob
+        res_bob = await client.post("/api/rehearsal/run?tz=UTC", json={"runs": 20, "seed": 5}, headers=_auth(bob))
+        assert res_bob.status_code == 200
+        body_b = res_bob.json()
+        assert body_b["is_prior_based"] is True
+        assert body_b["calibration_source"] == "prior"
+        assert body_b["calibration"]["source"] == "prior"
+        assert body_b["calibration"]["events"] == 0
+        assert body_b["calibration"]["per_domain"]["code"]["n"] == 0
+    finally:
+        async with pool.acquire() as conn:
             if created_ids:
                 await conn.execute("DELETE FROM tasks WHERE id = ANY($1::int[])", created_ids)
