@@ -1,6 +1,6 @@
 # Week Rehearsal (Dress Rehearsal)
 
-Week Rehearsal stress-tests the next 7 days of your open and in-progress tasks against your saved scheduling preferences, Google Calendar free/busy blocks, and prerequisite task dependencies. Only tasks due on or before the 7th day (overdue included) count toward the odds and the break day; tasks with no deadline or a later one are still scheduled after them as time allows and are listed as "Not due this week", never as a miss. It reports honest odds with a 90% Wilson score confidence interval, highlights the most likely break day, searches for minimal constraint-respecting fixes, applies approved edits transactionally with one-click undo, and scores past forecasts once deadlines pass.
+Week Rehearsal stress-tests the next 7 days of your open and in-progress tasks against your saved scheduling preferences, Google Calendar free/busy blocks, and prerequisite task dependencies. Only tasks due on or before the 7th day (overdue included) count toward the odds and the break day; tasks with no deadline or a later one are still scheduled after them as time allows and are listed as "Not due this week", never as a miss. It reports honest odds as a 90% range (computed as a Wilson score interval; the screen just says "likely range across N simulated weeks" and states its assumptions in one sentence), highlights the riskiest day (where the first missed deadline most often falls; worded as a warning, never a certainty), searches for minimal constraint-respecting fixes, applies approved edits transactionally with one-click undo, and scores past forecasts once deadlines pass.
 
 ## Architecture (Real Modules)
 
@@ -51,17 +51,19 @@ flowchart LR
 > **Setup:** Open Compass in the browser (anonymous guest session starts automatically) and navigate to **Rehearsal** in the left sidebar (or bottom mobile bar). For a clean walkthrough, start with an account or fresh guest session that has zero open tasks.
 
 1. **0:00 – 0:30 | Empty State & Sample Week (`Load a sample week`)**
-   - On the **Week Rehearsal** page, point out the idle card explaining that Compass runs 200 deterministic simulations using a **prior-based estimate** of task overruns until 15 tasks have an outcome (finished on time or slipped, including completed after the deadline).
+   - On the **Week Rehearsal** page, point out the idle card explaining that Compass plays out 200 simulated versions of the week, and that until 15 tasks have a result (finished on time or late) overruns are based on **typical overruns, not your history yet**.
+   - Point out **Your study hours**: an editable card (the same saved scheduling preferences the calendar uses, so a change applies to the whole app). Compass plans one block of hours per day ending by 23:59; hours past midnight are not supported yet and the card says so.
    - Click **Load a sample week** (or click **Rehearse my week** first to show the **No open tasks to rehearse** empty state, then click **Load a sample week**).
    - `POST /api/rehearsal/sample` creates 6 clearly labelled sample tasks with 4 dependency edges for the caller only, activates the **Demo data** banner (`Reset demo`), and automatically runs the first 200-run rehearsal.
 
 2. **0:30 – 1:10 | Odds, Break Day, and Day-by-Day Playback**
-   - Point out the two summary cards: **All deadlines met** (showing the 90% Wilson score range and the **`prior-based estimate`** badge — honest about starting from hand-set priors) and **Break day outlook** (highlighting the failing day and probability).
-   - Click **Play the week** in **Sample 7-Day Timeline** to step through the 7 days and stop automatically on the break day (use **Pause** / **Resume** / **Replay** / **Show full week** to inspect blocks).
+   - Point out the two summary cards: **All deadlines met** (showing the likely range, a "very likely, not certain" note at 95%+, the assumptions sentence, and the **typical overruns, not your history yet** badge — honest about starting from hand-set priors) and **Riskiest day** (the share of simulated weeks whose first missed deadline fell there, "a warning, not a prediction").
+   - Click **Play the week** in **Sample 7-Day Timeline** to step through the 7 days and stop automatically on the riskiest day (blocks whose simulated length differs from the estimate say so, e.g. "planned 2h, 2h13 in this simulated week"; use **Pause** / **Resume** / **Replay** / **Show full week** to inspect blocks).
    - Scroll briefly past **Task Risk Breakdown** to show per-task miss probabilities sorted highest risk first.
 
 3. **1:10 – 2:10 | Plain-Language Rules, Pareto Fixes, Confirm Gate, and Undo**
    - Under **Explore Fixes → Your rules**, type `nothing after 10 pm, no weekends, don't move End-to-end demo rehearsal` in **Tell it your rules** and click **Apply rules** (or **Find fixes**).
+   - Type `I study 8pm to 11pm and weekends`: instead of being ignored it is offered as a study-hours change ("Change your study hours to: Study 20:00–23:00, every day?") with **Use these hours** / **No thanks**; nothing changes until confirmed. `I study 8pm-1am` is offered as 20:00–23:59 with "Compass can't plan past midnight yet". Anything not understood is listed as "Not understood, so nothing changed" with example phrasings.
    - Show the checkable rule chips (`Nothing after 22:00`, `No weekends`, `Don't move "Sample: End-to-end demo rehearsal & deck"`). Click a chip's `×` button or toggle **Weekends allowed** / **Postponing allowed** / **Latest finish time** to show how changing a rule marks options stale (`Your rules changed — select Find fixes to refresh these options`).
    - Click **Find fixes** and inspect the candidate option cards (showing edit count, lift, before/after odds, and *"Preview only — nothing is applied yet"*).
    - Click **Apply this fix** on a card to open the **Confirm schedule changes** modal, review the exact diff lines (plus the saved-preferences warning if an evening/weekend edit is included), and click **Confirm and apply**.

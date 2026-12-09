@@ -24,7 +24,7 @@ function validatePreferences(start, end, days, buffer) {
     return 'End time must be a valid 24-hour time (HH:MM).'
   }
   if (end <= start) {
-    return 'End time must be strictly after start time.'
+    return 'End time must be after start time. Hours past midnight are not supported yet, so end by 23:59.'
   }
   if (!Array.isArray(days) || days.length === 0) {
     return 'Please select at least one working day.'
@@ -39,7 +39,14 @@ function validatePreferences(start, end, days, buffer) {
   return null
 }
 
-export function SchedulePreferencesCard({ prefs, onSaved }) {
+export function SchedulePreferencesCard({
+  prefs,
+  onSaved,
+  title = 'Study Schedule Preferences',
+  hint = null,
+  savedMessage = 'Saved. Your next auto-schedule uses these hours.',
+  showFeatureList = true,
+}) {
   const [isEditing, setIsEditing] = useState(false)
   const [startTime, setStartTime] = useState(() => (prefs?.work_start_time || '09:00:00').slice(0, 5))
   const [endTime, setEndTime] = useState(() => (prefs?.work_end_time || '18:00:00').slice(0, 5))
@@ -162,7 +169,7 @@ export function SchedulePreferencesCard({ prefs, onSaved }) {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
             <h4 style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
               <Settings size={14} strokeWidth={1.8} />
-              <span>Study Schedule Preferences</span>
+              <span>{title}</span>
             </h4>
             <button
               ref={editBtnRef}
@@ -197,23 +204,26 @@ export function SchedulePreferencesCard({ prefs, onSaved }) {
                 lineHeight: '1.4',
               }}
             >
-              Saved. Your next auto-schedule uses these hours.
+              {savedMessage}
             </div>
           )}
 
           <ul style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: '1.6', paddingLeft: '16px', margin: 0 }}>
             <li>{formatPlanningHours(prefs)}</li>
             <li>{formatBreak(prefs?.buffer_minutes ?? 15)}</li>
-            <li>Automatic focus time allocator</li>
-            <li>Export to calendar (.ics format)</li>
+            {showFeatureList && <li>Automatic focus time allocator</li>}
+            {showFeatureList && <li>Export to calendar (.ics format)</li>}
           </ul>
+          {hint && (
+            <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '8px 0 0', lineHeight: '1.5' }}>{hint}</p>
+          )}
         </div>
       ) : (
         <form onSubmit={handleSave} noValidate>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
             <h4 style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
               <Settings size={14} strokeWidth={1.8} />
-              <span>Study Schedule Preferences</span>
+              <span>{title}</span>
             </h4>
           </div>
 
@@ -348,6 +358,10 @@ export function SchedulePreferencesCard({ prefs, onSaved }) {
               ))}
             </select>
           </div>
+
+          {hint && (
+            <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '0 0 10px', lineHeight: '1.5' }}>{hint}</p>
+          )}
 
           {(validationError || clientValidationError) && (
             <div

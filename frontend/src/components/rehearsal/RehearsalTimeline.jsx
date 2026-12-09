@@ -102,7 +102,8 @@ export default function RehearsalTimeline({ data, timelineDays, unplacedTasks })
             Sample 7-Day Timeline ({data.sample_timeline?.is_failing_run ? 'representative failing run' : 'sample feasible run'})
           </h2>
           <p className="helper-text" style={{ marginTop: '2px' }}>
-            Preview from run #{(data.sample_timeline?.run_index ?? 0) + 1} showing where work lands before a break.
+            One simulated week (#{(data.sample_timeline?.run_index ?? 0) + 1}) showing where work could land. In it, tasks can take
+            longer or shorter than your estimate, so a block may not match the time you planned.
           </p>
         </div>
 
@@ -212,7 +213,7 @@ export default function RehearsalTimeline({ data, timelineDays, unplacedTasks })
               key={day.dateKey}
               className={cardClasses}
               aria-hidden={!isRevealed}
-              aria-label={`${day.fullLabel}${day.isBreakDay ? ', Break day' : ''}`}
+              aria-label={`${day.fullLabel}${day.isBreakDay ? ', riskiest day' : ''}`}
               style={{
                 background: day.isBreakDay && isRevealed ? 'var(--danger-bg)' : 'var(--bg-card-soft)',
                 border: isBreakEmphasized
@@ -253,11 +254,11 @@ export default function RehearsalTimeline({ data, timelineDays, unplacedTasks })
                     }}
                   >
                     <AlertTriangle size={11} strokeWidth={2} aria-hidden="true" />
-                    <span>Break ({day.breakProbText})</span>
+                    <span title="Share of simulated weeks whose first missed deadline fell on this day">Riskiest ({day.breakProbText})</span>
                   </span>
                 ) : day.breakProb > 0 ? (
                   <span className="helper-text" style={{ fontSize: '11px' }}>
-                    {day.breakProbText} break
+                    {day.breakProbText} first miss
                   </span>
                 ) : null}
               </div>
@@ -299,6 +300,11 @@ export default function RehearsalTimeline({ data, timelineDays, unplacedTasks })
                       <div style={{ fontSize: '11px', color: 'var(--text-muted)', paddingLeft: '15px' }}>
                         {block.durationMinutes}m{block.parts > 1 ? ` · Part ${block.part}/${block.parts}` : ''}
                       </div>
+                      {block.durationNote && (
+                        <div style={{ fontSize: '11px', color: 'var(--amber-text)', paddingLeft: '15px', whiteSpace: 'normal' }}>
+                          {block.durationNote}
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>

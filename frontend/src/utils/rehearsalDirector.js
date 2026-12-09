@@ -113,3 +113,21 @@ export function formatApplyResultSummary(result) {
   }
   return base
 }
+
+// Turn a confirmed "I study 8pm to 11pm and weekends" proposal into a scheduling-preferences update.
+// add_days are merged with the days the last rehearsal actually used (from the server), never guessed.
+export function buildHoursUpdate(proposal, currentDays = [1, 2, 3, 4, 5]) {
+  if (!proposal) return null
+  const body = {}
+  if (proposal.work_start_time && proposal.work_end_time) {
+    body.work_start_time = String(proposal.work_start_time).slice(0, 5)
+    body.work_end_time = String(proposal.work_end_time).slice(0, 5)
+  }
+  if (Array.isArray(proposal.work_days) && proposal.work_days.length > 0) {
+    body.work_days = [...new Set(proposal.work_days.map(Number))].sort((a, b) => a - b)
+  } else if (Array.isArray(proposal.add_days) && proposal.add_days.length > 0) {
+    const base = Array.isArray(currentDays) && currentDays.length > 0 ? currentDays : [1, 2, 3, 4, 5]
+    body.work_days = [...new Set([...base, ...proposal.add_days].map(Number))].sort((a, b) => a - b)
+  }
+  return Object.keys(body).length > 0 ? body : null
+}

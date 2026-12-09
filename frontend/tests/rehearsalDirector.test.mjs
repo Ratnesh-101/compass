@@ -162,3 +162,27 @@ test('Week 5 API client exports, Dialog reuse, 44px targets, and apply/undo reru
   assert.match(cssSrc, /\.rehearsal-rule-chip-remove[\s\S]*?min-width:\s*44px[\s\S]*?min-height:\s*44px/)
   assert.match(cssSrc, /\.rehearsal-rules-input[\s\S]*?min-height:\s*44px/)
 })
+
+test('buildHoursUpdate turns a confirmed study-hours sentence into a preferences update', async () => {
+  const { buildHoursUpdate } = await import('../src/utils/rehearsalDirector.js')
+  assert.deepEqual(
+    buildHoursUpdate({ work_start_time: '20:00', work_end_time: '23:00', work_days: [1, 2, 3, 4, 5, 6, 7] }),
+    { work_start_time: '20:00', work_end_time: '23:00', work_days: [1, 2, 3, 4, 5, 6, 7] },
+  )
+  // "weekends too" adds to the days the last rehearsal actually used.
+  assert.deepEqual(buildHoursUpdate({ work_start_time: null, work_end_time: null, add_days: [6, 7] }, [1, 3]), { work_days: [1, 3, 6, 7] })
+  assert.deepEqual(buildHoursUpdate({ work_start_time: '18:30', work_end_time: '22:00', work_days: null }), { work_start_time: '18:30', work_end_time: '22:00' })
+  assert.equal(buildHoursUpdate(null), null)
+})
+
+test('Rules bar offers stated study hours for confirmation and explains anything not understood', () => {
+  const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'components', 'rehearsal', 'RehearsalRulesBar.jsx'), 'utf8')
+  assert.match(src, /RehearsalHoursProposal/)
+  assert.match(src, /Not understood, so nothing changed/)
+  const proposal = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'components', 'rehearsal', 'RehearsalHoursProposal.jsx'), 'utf8')
+  assert.match(proposal, /Use these hours/)
+  assert.match(proposal, /Nothing has changed yet/)
+  const hours = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'components', 'rehearsal', 'RehearsalStudyHours.jsx'), 'utf8')
+  assert.match(hours, /whole app/)
+  assert.match(hours, /past midnight are not supported/)
+})

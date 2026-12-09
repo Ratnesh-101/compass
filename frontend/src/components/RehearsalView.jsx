@@ -9,6 +9,8 @@ import RehearsalRiskList from './rehearsal/RehearsalRiskList'
 import RehearsalOptionsPanel from './rehearsal/RehearsalOptionsPanel'
 import RehearsalApplyDialog from './rehearsal/RehearsalApplyDialog'
 import RehearsalAccuracySection from './rehearsal/RehearsalAccuracySection'
+import RehearsalStudyHours from './rehearsal/RehearsalStudyHours'
+import { updateSchedulingPreferences } from '../api/calendarApi'
 import { useRehearsalRulesState } from './rehearsal/useRehearsalRulesState'
 import {
   runWeekRehearsal,
@@ -27,9 +29,11 @@ import {
   formatTaskRiskList,
   getRehearsalViewState,
   isWeekUnsafe,
+  buildDurationNotes,
   PRIOR_ESTIMATE_LABEL,
+  REHEARSAL_ASSUMPTIONS_TEXT,
 } from '../utils/rehearsal'
-import { formatApplyResultSummary } from '../utils/rehearsalDirector'
+import { buildHoursUpdate, formatApplyResultSummary } from '../utils/rehearsalDirector'
 
 export default function RehearsalView({
   isDarkMode,
@@ -51,7 +55,11 @@ export default function RehearsalView({
     optionsStale, rulesText, activeChips, unparsedFragments, question, questionCandidates,
     resetOptions, resetParsedRules, applyServerOptionsResult, handleChangeConstraints,
     handleChangeRulesText, handleRemoveChip, handleSelectQuestionCandidate, handleDismissQuestion,
+    hoursProposal, dismissHoursProposal,
   } = useRehearsalRulesState()
+  const [hoursSaving, setHoursSaving] = useState(false)
+  const [hoursError, setHoursError] = useState(null)
+  const [prefsRefreshKey, setPrefsRefreshKey] = useState(0)
 
   const [pendingApplyCard, setPendingApplyCard] = useState(null)
   const [applyLoading, setApplyLoading] = useState(false)
@@ -106,7 +114,7 @@ export default function RehearsalView({
           const oddsInfo = formatOddsRange(result.wilson_90, result.all_deadlines_met_probability, result.calibration)
           const breakInfo = formatBreakDaySummary(result.most_likely_break_day, result.break_day_probabilities)
           setStatusAnnouncement(
-            `Rehearsal complete. All deadlines met odds ${oddsInfo.text}. ${breakInfo.hasBreak ? `Most likely break day ${breakInfo.dayLabel} (${breakInfo.probText}).` : 'No break day expected.'}`
+            `Rehearsal complete. All deadlines met in ${oddsInfo.text} of simulated weeks. ${breakInfo.hasBreak ? `Riskiest day ${breakInfo.dayLabel} (${breakInfo.probText} of simulated weeks first missed a deadline there).` : 'No missed deadline in the simulated weeks.'}`
           )
         }
         loadHistory()
@@ -185,6 +193,29 @@ export default function RehearsalView({
     }
   }, [data, isDemoActive, constraints, rulesText, setOptionsLoading, setOptionsError, applyServerOptionsResult])
 
+  const rerunQuietly = useCallback(async () => {
+    if (data) {
+      await executeRehearsalRun({ preserveApplyBanner: false, runs: data.runs || 200, seed: data.seed ?? 42, includeDemo: Boolean(isDemoActive), moveFocus: false })
+    }
+  }, [data, isDemoActive, executeRehearsalRun])
+
+  const handleConfirmHoursProposal = useCallback(async () => {
+    const body = buildHoursUpdate(hoursProposal, data?.preferences_used?.work_days)
+    if (!body) return
+    setHoursSaving(true)
+    setHoursError(null)
+    try {
+      await updateSchedulingPreferences(body)
+      dismissHoursProposal()
+      setPrefsRefreshKey((k) => k + 1)
+      await rerunQuietly()
+    } catch (err) {
+      setHoursError(err?.message || 'Could not save your study hours.')
+    } finally {
+      setHoursSaving(false)
+    }
+  }, [hoursProposal, data, dismissHoursProposal, rerunQuietly])
+
   const handleRequestApply = useCallback((card) => {
     setApplyError(null)
     setPendingApplyCard(card)
@@ -211,6 +242,7 @@ export default function RehearsalView({
         summary: res.summary,
         undone: false,
       })
+      setPrefsRefreshKey((k) => k + 1)
       await executeRehearsalRun({
         preserveApplyBanner: true,
         runs: data?.runs || 200,
@@ -232,6 +264,7 @@ export default function RehearsalView({
     try {
       const res = await undoRehearsalApply({ auditLogId: applyResult.auditLogId })
       setApplyResult((prev) => (prev ? { ...prev, undone: true, undoMessage: res.message } : null))
+      setPrefsRefreshKey((k) => k + 1)
       await executeRehearsalRun({
         preserveApplyBanner: true,
         runs: data?.runs || 200,
@@ -248,10 +281,11 @@ export default function RehearsalView({
 
   const odds = useMemo(() => (data ? formatOddsRange(data.wilson_90, data.all_deadlines_met_probability, data.calibration) : null), [data])
   const breakSummary = useMemo(() => (data ? formatBreakDaySummary(data.most_likely_break_day, data.break_day_probabilities) : null), [data])
-  const timelineDays = useMemo(
-    () => (data ? groupSampleBlocksByDay(data.horizon_days, data.sample_timeline?.scheduled, data.break_day_probabilities, data.most_likely_break_day, data.timezone || 'UTC') : []),
-    [data]
-  )
+  const timelineDays = useMemo(() => {
+    if (!data) return []
+    const notes = buildDurationNotes(data.per_task_miss_probability, data.sample_timeline?.scheduled, data.sample_timeline?.unassigned)
+    return groupSampleBlocksByDay(data.horizon_days, data.sample_timeline?.scheduled, data.break_day_probabilities, data.most_likely_break_day, data.timezone || 'UTC', notes)
+  }, [data])
   const unplacedTasks = useMemo(() => (data ? formatUnplacedSampleTasks(data.sample_timeline?.unassigned) : []), [data])
   const riskList = useMemo(() => (data ? formatTaskRiskList(data.per_task_miss_probability) : []), [data])
 
@@ -298,14 +332,17 @@ export default function RehearsalView({
           {activeErrorMessage || ''}
         </div>
 
+        <RehearsalStudyHours preferencesUsed={data?.preferences_used || null} refreshKey={prefsRefreshKey} onSaved={rerunQuietly} />
+
         {viewState === 'idle' && (
           <section aria-label="Rehearsal introduction" className="rehearsal-section-card">
             <h2 style={{ fontSize: '16px', fontWeight: '600', color: 'var(--text-primary)', margin: 0 }}>
               Preview where your week might break before it happens
             </h2>
             <p style={{ color: 'var(--text-secondary)', maxWidth: '640px', margin: 0 }}>
-              Runs 200 deterministic simulations over your open tasks and saved schedule preferences using a{' '}
-              <strong>{PRIOR_ESTIMATE_LABEL}</strong> of task overruns until 15 of your tasks have an outcome (finished on time or slipped). Nothing on your schedule is modified.
+              Plays out 200 simulated versions of your week from your open tasks and study hours. {REHEARSAL_ASSUMPTIONS_TEXT}{' '}
+              Until 15 of your tasks have a result (finished on time or late), how much tasks overrun is based on{' '}
+              <strong>{PRIOR_ESTIMATE_LABEL}</strong>. Nothing on your schedule is changed.
             </p>
             {canOfferSampleInIdle && (
               <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginTop: '4px' }}>
@@ -463,6 +500,13 @@ export default function RehearsalView({
                     onSelectQuestionCandidate={handleSelectQuestionCandidate}
                     onDismissQuestion={handleDismissQuestion}
                     onRequestApply={handleRequestApply}
+                    hoursProposalProps={{
+                      hoursProposal,
+                      onConfirmHoursProposal: handleConfirmHoursProposal,
+                      onDismissHoursProposal: dismissHoursProposal,
+                      hoursSaving,
+                      hoursError,
+                    }}
                   />
                 )}
               </>

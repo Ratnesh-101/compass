@@ -22,6 +22,7 @@ from backend.services.rehearsal_director_llm import (
     LLM_PARSE_TIMEOUT_SECONDS,
     parse_rules_with_director,
 )
+from backend.services.rehearsal_hours import merge_study_hours, parse_study_hours
 from backend.services.rehearsal_search import (
     RehearsalConstraints,
     normalize_constraints,
@@ -110,6 +111,8 @@ class RuleParseResult:
     question_candidates: List[Dict[str, Any]] = field(default_factory=list)
     question_fragment: Optional[str] = None
     llm_used: bool = False
+    # A stated study-hours change ("I study 8pm to 11pm and weekends") offered for confirmation, never applied here.
+    hours_proposal: Optional[Dict[str, Any]] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -120,6 +123,7 @@ class RuleParseResult:
             "question_candidates": [dict(c) for c in self.question_candidates],
             "question_fragment": self.question_fragment,
             "llm_used": self.llm_used,
+            "hours_proposal": dict(self.hours_proposal) if self.hours_proposal else None,
         }
 
 
@@ -314,6 +318,7 @@ def parse_rules(
     question: Optional[str] = None
     question_candidates: List[Dict[str, Any]] = []
     question_fragment: Optional[str] = None
+    hours_proposal: Optional[Dict[str, Any]] = None
 
     def _add_chip(chip: Dict[str, Any]) -> None:
         cid = chip["id"]
@@ -322,6 +327,11 @@ def parse_rules(
             chips.append(chip)
 
     for frag in fragments:
+        stated_hours = parse_study_hours(frag)
+        if stated_hours is not None:
+            hours_proposal = merge_study_hours(hours_proposal, stated_hours)
+            continue
+
         m_time = _TIME_RULE_RE.match(frag)
         if m_time:
             hhmm = _parse_clock_match(m_time.group(1), m_time.group(2), m_time.group(3))
@@ -392,6 +402,7 @@ def parse_rules(
         question_candidates=question_candidates,
         question_fragment=question_fragment,
         llm_used=False,
+        hours_proposal=hours_proposal,
     )
 
 

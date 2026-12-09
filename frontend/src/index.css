@@ -2646,6 +2646,8 @@ html.dark .rehearsal-day-card--break-emphasis {
 
 /* Week Rehearsal Week 4: constraint controls & fix option cards */
 .rehearsal-constraints-fieldset {
+  /* A fieldset defaults to min-width: min-content, which pushed it past a 390px phone screen. */
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   padding: 12px 14px;

@@ -30,6 +30,10 @@ const {
   groupSampleBlocksByDay,
   formatUnplacedSampleTasks,
   formatTaskRiskList,
+  oddsCaveat,
+  formatMinutesShort,
+  buildDurationNotes,
+  REHEARSAL_ASSUMPTIONS_TEXT,
   createIdlePlaybackState,
   startPlaybackState,
   stepPlaybackState,
@@ -47,7 +51,7 @@ const {
 const { parseLocation, buildUrl } = await import('../src/router.js')
 const client = await import('../src/api/client.js')
 
-test('formatPercent and formatOddsRange format Wilson 90% intervals with prior label', () => {
+test('formatPercent and formatOddsRange format 90% ranges with the plain-language prior label', () => {
   assert.equal(formatPercent(0.424), '42%')
   assert.equal(formatPercent(null), '—')
 
@@ -57,23 +61,28 @@ test('formatPercent and formatOddsRange format Wilson 90% intervals with prior l
   assert.equal(range.highPct, 52)
   assert.equal(range.pointPct, 45)
   assert.equal(range.label, PRIOR_ESTIMATE_LABEL)
-  assert.equal(range.label, 'prior-based estimate')
+  // Still says plainly that the overrun model is not learned from the student yet.
+  assert.equal(range.label, 'typical overruns, not your history yet')
+  assert.equal(oddsCaveat(range), '')
 
   const certain = formatOddsRange({ low: 0.996, high: 1.0 }, 1.0)
   assert.equal(certain.text, '100%')
+  assert.match(oddsCaveat(certain), /not certain/)
 })
 
 test('formatBreakDaySummary handles both break and clear weeks', () => {
   const clear = formatBreakDaySummary(null, { '2026-12-07': 0 })
   assert.equal(clear.hasBreak, false)
   assert.equal(clear.dateKey, null)
-  assert.equal(clear.badgeText, 'All 7 days clear')
+  assert.equal(clear.badgeText, 'No misses in simulations')
+  assert.equal(clear.dayLabel, 'No missed deadlines simulated')
 
   const broken = formatBreakDaySummary('2026-12-10', { '2026-12-10': 0.42 })
   assert.equal(broken.hasBreak, true)
   assert.equal(broken.dateKey, '2026-12-10')
   assert.equal(broken.dayLabel, 'Thu, Dec 10')
   assert.equal(broken.probText, '42%')
+  assert.equal(broken.badgeText, 'At risk')
 })
 
 test('groupSampleBlocksByDay groups by local timezone day, sorts chronologically, and flags break day', () => {
@@ -191,8 +200,8 @@ test('Rehearsal route, nav, lazy loading, and API client wiring', () => {
 })
 
 test('formatCalibrationLabel and formatOddsRange switch honestly between prior and history', () => {
-  assert.equal(formatCalibrationLabel(null), 'prior-based estimate')
-  assert.equal(formatCalibrationLabel({ source: 'prior', events: 14 }), 'prior-based estimate')
+  assert.equal(formatCalibrationLabel(null), 'typical overruns, not your history yet')
+  assert.equal(formatCalibrationLabel({ source: 'prior', events: 14 }), 'typical overruns, not your history yet')
   assert.equal(formatCalibrationLabel({ source: 'history', events: 22 }), 'from your last 22 task events')
 
   const histOdds = formatOddsRange({ low: 0.4, high: 0.6 }, 0.5, { source: 'history', events: 18 })
@@ -275,7 +284,7 @@ test('Story-run playback reveals day by day, stops on break day, supports pause/
   assert.equal(st.status, 'stopped')
   assert.equal(st.currentIndex, 2)
   assert.equal(st.visibleCount, 3)
-  assert.match(getPlaybackAnnouncement(st, days), /Stopped on Wed, Dec 9: most likely break day \(64%\)/)
+  assert.match(getPlaybackAnnouncement(st, days), /Stopped on Wed, Dec 9: riskiest day \(64% of simulated weeks first missed a deadline here\)/)
 
   // Reduced motion: shows everything at once and highlights break day immediately
   const reduced = startPlaybackState(days, true)
@@ -396,9 +405,42 @@ test('Week 7 sample week wiring, include_demo parity, focus movement, aria-live,
 
   const summarySrc = readSrc('components/rehearsal/RehearsalSummaryCards.jsx')
   assert.match(summarySrc, /<h2[\s\S]*?All deadlines met/)
-  assert.match(summarySrc, /<h2[\s\S]*?Break day outlook/)
+  assert.match(summarySrc, /<h2[\s\S]*?Riskiest day/)
+  assert.doesNotMatch(summarySrc, /Wilson/)
+  assert.match(summarySrc, /REHEARSAL_ASSUMPTIONS_TEXT/)
 
   const cssSrc = readSrc('index.css')
   assert.match(cssSrc, /\.rehearsal-page[\s\S]*?overflow-x:\s*hidden/)
   assert.match(cssSrc, /\.rehearsal-summary-grid[\s\S]*?minmax\(min\(260px,\s*100%\),\s*1fr\)/)
+})
+
+
+test('Timeline explains blocks that are longer or shorter than the estimate', () => {
+  assert.equal(formatMinutesShort(120), '2h')
+  assert.equal(formatMinutesShort(133), '2h13')
+  assert.equal(formatMinutesShort(45), '45m')
+  const notes = buildDurationNotes(
+    [{ task_id: 1, duration_minutes: 120 }, { task_id: 2, duration_minutes: 60 }, { task_id: 3, duration_minutes: 90 }],
+    [{ task_id: 1, duration_minutes: 120 }, { task_id: 1, duration_minutes: 13 }, { task_id: 2, duration_minutes: 60 }],
+    [{ task_id: 3, duration_minutes: 70 }],
+  )
+  assert.equal(notes.get(1), 'planned 2h, 2h13 in this simulated week')
+  assert.equal(notes.has(2), false)
+  assert.equal(notes.get(3), 'planned 1h30, 1h10 in this simulated week')
+
+  const days = groupSampleBlocksByDay(['2026-12-07'], [
+    { task_id: 1, title: 'Essay', duration_minutes: 120, scheduled_start: '2026-12-07T09:00:00Z', scheduled_end: '2026-12-07T11:00:00Z' },
+  ], {}, null, 'UTC', notes)
+  assert.equal(days[0].blocks[0].durationNote, 'planned 2h, 2h13 in this simulated week')
+  const timelineSrc = readSrc('components/rehearsal/RehearsalTimeline.jsx')
+  assert.match(timelineSrc, /block\.durationNote/)
+  assert.match(timelineSrc, /longer or shorter than your estimate/)
+})
+
+test('Plain language: assumptions stated, no Wilson jargon on screen', () => {
+  assert.match(REHEARSAL_ASSUMPTIONS_TEXT, /longer|more time/)
+  for (const file of ['components/RehearsalView.jsx', 'components/rehearsal/RehearsalSummaryCards.jsx', 'components/rehearsal/RehearsalTimeline.jsx',
+    'components/rehearsal/RehearsalOptionsPanel.jsx']) {
+    assert.doesNotMatch(readSrc(file), /Wilson interval|prior-based estimate/, file)
+  }
 })

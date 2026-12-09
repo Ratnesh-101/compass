@@ -2,7 +2,11 @@
 
 import { zonedDateKey } from './userTimezone.js'
 
-export const PRIOR_ESTIMATE_LABEL = 'prior-based estimate'
+// Plain-language label for hand-set overrun priors (used until the student's own history is enough).
+export const PRIOR_ESTIMATE_LABEL = 'typical overruns, not your history yet'
+// One-sentence statement of what every simulated week assumes.
+export const REHEARSAL_ASSUMPTIONS_TEXT =
+  'Each simulated week assumes a task can take somewhat less or noticeably more time than you estimated, and that you only work during your study hours around the calendar Compass can see.'
 export const PLAYBACK_STEP_MS = 650
 
 export function formatCalibrationLabel(calibration = null) {
@@ -63,6 +67,43 @@ export function formatOddsRange(wilson90, pointProb = null, calibration = null) 
   }
 }
 
+// A high number is still a simulation result, never a guarantee.
+export function oddsCaveat(odds) {
+  const hi = Number(odds?.highPct ?? odds?.pointPct)
+  if (!Number.isFinite(hi)) return ''
+  if (hi >= 95) return 'Very likely, not certain: it only covers the tasks and hours Compass knows about.'
+  return ''
+}
+
+export function formatMinutesShort(minutes) {
+  const m = Math.max(0, Math.round(Number(minutes) || 0))
+  const h = Math.floor(m / 60)
+  const r = m % 60
+  if (h === 0) return `${r}m`
+  return r === 0 ? `${h}h` : `${h}h${String(r).padStart(2, '0')}`
+}
+
+// "planned 2h, 2h13 in this simulated week" for tasks whose simulated length differs from the estimate.
+export function buildDurationNotes(perTask = [], scheduled = [], unassigned = []) {
+  const planned = new Map()
+  for (const t of Array.isArray(perTask) ? perTask : []) {
+    if (t?.task_id != null && Number(t.duration_minutes) > 0) planned.set(t.task_id, Number(t.duration_minutes))
+  }
+  const simulated = new Map()
+  for (const b of [...(Array.isArray(scheduled) ? scheduled : []), ...(Array.isArray(unassigned) ? unassigned : [])]) {
+    if (b?.task_id == null) continue
+    simulated.set(b.task_id, (simulated.get(b.task_id) || 0) + (Number(b.duration_minutes) || 0))
+  }
+  const notes = new Map()
+  for (const [taskId, plan] of planned) {
+    const sim = simulated.get(taskId)
+    if (sim && sim !== plan) {
+      notes.set(taskId, `planned ${formatMinutesShort(plan)}, ${formatMinutesShort(sim)} in this simulated week`)
+    }
+  }
+  return notes
+}
+
 export function formatDayLabel(isoDate) {
   if (!isoDate || typeof isoDate !== 'string') {
     return { weekday: 'Day', dateShort: '', fullLabel: 'Unknown day' }
@@ -112,8 +153,8 @@ export function formatBreakDaySummary(mostLikelyBreakDay, breakDayProbabilities 
     return {
       hasBreak: false,
       dateKey: null,
-      dayLabel: 'No break day expected',
-      badgeText: 'All 7 days clear',
+      dayLabel: 'No missed deadlines simulated',
+      badgeText: 'No misses in simulations',
       probText: '0%',
     }
   }
@@ -123,7 +164,7 @@ export function formatBreakDaySummary(mostLikelyBreakDay, breakDayProbabilities 
     hasBreak: true,
     dateKey: mostLikelyBreakDay,
     dayLabel: fullLabel,
-    badgeText: 'Likely break day',
+    badgeText: 'At risk',
     probText: formatPercent(prob),
   }
 }
@@ -133,7 +174,8 @@ export function groupSampleBlocksByDay(
   scheduledBlocks = [],
   breakDayProbabilities = {},
   mostLikelyBreakDay = null,
-  timeZone = 'UTC'
+  timeZone = 'UTC',
+  durationNotes = null
 ) {
   const byDay = new Map()
   for (const dayKey of horizonDays) {
@@ -158,6 +200,7 @@ export function groupSampleBlocksByDay(
       scheduledEnd: block.scheduled_end,
       timeLabel: formatTimeRange(block.scheduled_start, block.scheduled_end, timeZone),
       hasDeadline: Boolean(block.has_deadline),
+      durationNote: (durationNotes && block.task_id != null && durationNotes.get(block.task_id)) || null,
     })
   }
 
@@ -335,9 +378,9 @@ export function getPlaybackAnnouncement(state, days = []) {
   const dayNum = state.currentIndex + 1
   if (state.status === 'stopped') {
     if (day.isBreakDay) {
-      return `Stopped on ${day.fullLabel}: most likely break day (${day.breakProbText}).`
+      return `Stopped on ${day.fullLabel}: riskiest day (${day.breakProbText} of simulated weeks first missed a deadline here).`
     }
-    return `Finished revealing all ${days.length} days with no break day expected.`
+    return `Finished revealing all ${days.length} days with no missed deadline in the simulations.`
   }
   if (state.status === 'paused') {
     return `Paused on day ${dayNum} of ${days.length}: ${day.fullLabel}.`
