@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Union
+import math
+import threading
+from datetime import datetime, timezone
+from typing import Any, Callable, Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
+from typing_extensions import Annotated
 
 from backend.dependencies import Identity, rate_limit, require_identity
 from backend.memory import structured
@@ -45,15 +48,19 @@ from backend.services.rehearsal_search import (
 from backend.services.rehearsal_sim import (
     DEFAULT_REHEARSAL_RUNS,
     MAX_REHEARSAL_RUNS,
+    MAX_REHEARSAL_TASK_MINUTES,
     MAX_REHEARSAL_TASKS,
+    clamp_task_minutes,
+    rehearsal_horizon,
     run_rehearsal_simulation,
 )
 from backend.services.scheduler import (
+    INACTIVE_TASK_STATUSES,
     ceil_to_quarter_hour,
     get_available_windows,
     sort_tasks_for_scheduling,
 )
-from backend.services.user_timezone import resolve_timezone_name
+from backend.services.user_timezone import resolve_timezone_name, resolve_zone
 
 logger = logging.getLogger("compass.routers.rehearsal")
 
@@ -62,6 +69,46 @@ router.include_router(rehearsal_mutations_router)
 
 _REHEARSAL_STATUSES = frozenset({"open", "in_progress"})
 _HORIZON_DAYS = 7
+# CPU guard for a small server: at most this many simulations/searches run at once in this process.
+MAX_CONCURRENT_REHEARSALS = 2
+_REHEARSAL_SLOTS = threading.BoundedSemaphore(MAX_CONCURRENT_REHEARSALS)
+_BUSY_RETRY_AFTER_SECONDS = 5
+# Integer seeds are bounded to 64 bits; string seeds are truncated to 64 characters.
+SeedValue = Union[Annotated[int, Field(ge=-(2**63), le=2**63 - 1)], str]
+
+
+async def _run_bounded(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+    """Run CPU-heavy rehearsal work in a thread, or 429 when MAX_CONCURRENT_REHEARSALS are running.
+
+    The slot is released when the thread finishes (not when the request ends), so a client that
+    disconnects cannot free a slot while its simulation is still burning CPU.
+    """
+    if not _REHEARSAL_SLOTS.acquire(blocking=False):
+        raise HTTPException(
+            status_code=429,
+            detail="Week Rehearsal is busy right now. Please try again in a few seconds.",
+            headers={"Retry-After": str(_BUSY_RETRY_AFTER_SECONDS)},
+        )
+    lock, state = threading.Lock(), {"started": False, "abandoned": False}
+
+    def _job() -> Any:
+        with lock:
+            if state["abandoned"]:
+                return None
+            state["started"] = True
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            _REHEARSAL_SLOTS.release()
+
+    try:
+        return await asyncio.to_thread(_job)
+    except BaseException:
+        with lock:
+            if not state["started"]:
+                state["abandoned"] = True
+                _REHEARSAL_SLOTS.release()
+        raise
 
 
 class RehearsalRunBody(BaseModel):
@@ -70,7 +117,7 @@ class RehearsalRunBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     runs: int = Field(default=DEFAULT_REHEARSAL_RUNS, ge=1, le=MAX_REHEARSAL_RUNS)
-    seed: Union[int, str] = Field(default=42)
+    seed: SeedValue = Field(default=42)
     tz: Optional[str] = Field(default=None, max_length=64)
     domain: Optional[str] = Field(default=None, max_length=32)
     include_demo: bool = False
@@ -82,7 +129,7 @@ class RehearsalOptionsBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     runs: int = Field(default=DEFAULT_REHEARSAL_RUNS, ge=1, le=MAX_REHEARSAL_RUNS)
-    seed: Union[int, str] = Field(default=42)
+    seed: SeedValue = Field(default=42)
     tz: Optional[str] = Field(default=None, max_length=64)
     domain: Optional[str] = Field(default=None, max_length=32)
     include_demo: bool = False
@@ -91,19 +138,18 @@ class RehearsalOptionsBody(BaseModel):
 
 
 def _prepare_task_for_rehearsal(task: Dict[str, Any]) -> Dict[str, Any]:
-    """Ensure every task has a positive duration_minutes without mutating persisted rows."""
+    """Ensure every task has a positive duration_minutes (capped) without mutating persisted rows."""
     copy_t = dict(task)
-    raw_dm = copy_t.get("duration_minutes")
-    try:
-        has_len = raw_dm is not None and float(raw_dm) > 0
-    except (TypeError, ValueError):
-        has_len = False
-    if not has_len:
+    minutes = clamp_task_minutes(copy_t.get("duration_minutes"))
+    if minutes is None:
+        # Title/notes estimates can be huge ("999999999 min") or inf: cap them like stored durations.
         est_hours = estimate_task_effort_hours(copy_t)
-        copy_t["duration_minutes"] = max(15, int(round(est_hours * 4)) * 15)
+        est_minutes = est_hours * 60 if math.isfinite(est_hours) else float(MAX_REHEARSAL_TASK_MINUTES)
+        quarters = min(est_minutes, MAX_REHEARSAL_TASK_MINUTES) / 15
+        copy_t["duration_minutes"] = max(15, int(round(quarters)) * 15)
         copy_t["_duration_estimated"] = True
     else:
-        copy_t["duration_minutes"] = int(round(float(raw_dm)))
+        copy_t["duration_minutes"] = minutes
         copy_t["_duration_estimated"] = False
     return copy_t
 
@@ -124,6 +170,11 @@ async def _load_rehearsal_context(
     owner = scope_owner(ident.id)
     all_tenants = owner is None and bool(ident.is_admin)
 
+    now_utc = datetime.now(timezone.utc)
+    start_dt = ceil_to_quarter_hour(now_utc)
+    # Free windows stop at local midnight after the 7th horizon date, exactly where the search stops.
+    _, end_dt = rehearsal_horizon(start_dt, resolve_zone(tz_name), _HORIZON_DAYS)
+
     async with pool.acquire() as conn:
         raw_tasks = await structured.list_tasks(
             conn,
@@ -132,33 +183,37 @@ async def _load_rehearsal_context(
             include_demo=include_demo,
             all_tenants=all_tenants,
         )
-        all_deps = await structured.get_all_dependencies_map(conn)
         prefs = await structured.get_scheduling_preferences(conn, user_id=ident.id)
         task_events = await list_task_events(conn, owner)
 
-    calibration = calibrate_overrun_priors(task_events)
+        open_tasks = [
+            dict(t)
+            for t in raw_tasks
+            if str(t.get("status") or "open").lower().strip() in _REHEARSAL_STATUSES
+        ]
+        # Fixed tasks with an existing slot stay immovable busy commitments; their slots still
+        # order dependency edges (fixed_slots). Movable tasks are simulated.
+        fixed_slots = {
+            int(t["id"]): {"scheduled_start": t["scheduled_start"], "scheduled_end": t["scheduled_end"]}
+            for t in open_tasks
+            if t.get("id") is not None and t.get("is_fixed") and t.get("scheduled_start") and t.get("scheduled_end")
+        }
+        movable_tasks = [
+            _prepare_task_for_rehearsal(t)
+            for t in open_tasks
+            if not (t.get("id") is not None and int(t["id"]) in fixed_slots)
+        ]
 
-    open_tasks = [
-        dict(t)
-        for t in raw_tasks
-        if str(t.get("status") or "open").lower().strip() in _REHEARSAL_STATUSES
-    ]
+        total_open_tasks = len(movable_tasks)
+        ordered_tasks = sort_tasks_for_scheduling(movable_tasks, now=start_dt, tz_name=tz_name)
+        tasks_truncated = total_open_tasks > MAX_REHEARSAL_TASKS
+        considered_tasks = ordered_tasks[:MAX_REHEARSAL_TASKS]
+        considered_ids = {int(t["id"]) for t in considered_tasks if t.get("id") is not None}
+        fixed_ids = set(fixed_slots)
+        # Only the caller's own considered/fixed tasks are looked up (never the whole table).
+        all_deps = await structured.get_dependencies_for_tasks(conn, considered_ids | fixed_ids)
 
-    # Fixed tasks with an existing slot remain immovable busy commitments; movable tasks are simulated.
-    movable_tasks = [
-        _prepare_task_for_rehearsal(t)
-        for t in open_tasks
-        if not (t.get("is_fixed") and t.get("scheduled_start") and t.get("scheduled_end"))
-    ]
-
-    now_utc = datetime.now(timezone.utc)
-    start_dt = ceil_to_quarter_hour(now_utc)
-    end_dt = start_dt + timedelta(days=_HORIZON_DAYS)
-
-    total_open_tasks = len(movable_tasks)
-    ordered_tasks = sort_tasks_for_scheduling(movable_tasks, now=start_dt, tz_name=tz_name)
-    tasks_truncated = total_open_tasks > MAX_REHEARSAL_TASKS
-    considered_tasks = ordered_tasks[:MAX_REHEARSAL_TASKS]
+    calibration = calibrate_overrun_priors(task_events, tz_name=tz_name)
     truncation_note = (
         f"Evaluated the top {MAX_REHEARSAL_TASKS} of {total_open_tasks} open tasks "
         f"(prioritized by deadline and priority)."
@@ -166,13 +221,18 @@ async def _load_rehearsal_context(
         else None
     )
 
-    considered_ids = {int(t["id"]) for t in considered_tasks if t.get("id") is not None}
+    # Keep edges between considered tasks, from considered tasks to fixed ones (ordering), and from
+    # fixed tasks to considered prerequisites (so search never postpones a fixed task's prerequisite).
     scoped_deps: Dict[int, List[int]] = {}
     for tid, prereqs in all_deps.items():
         if tid in considered_ids:
+            kept = [pid for pid in prereqs if pid in considered_ids or pid in fixed_ids]
+        elif tid in fixed_ids:
             kept = [pid for pid in prereqs if pid in considered_ids]
-            if kept:
-                scoped_deps[tid] = kept
+        else:
+            kept = []
+        if kept:
+            scoped_deps[tid] = kept
 
     # Read calendar busy blocks without requiring Google OAuth and without injecting simulated demo events.
     calendar_errors: List[str] = []
@@ -187,13 +247,16 @@ async def _load_rehearsal_context(
         include_demo=include_demo,
         all_tenants=all_tenants,
     )
+    # Simulated tasks are re-placed, and done/cancelled tasks no longer occupy their old slot.
     filtered_busy = [
         b
         for b in busy_blocks
         if not (
             b.get("source") == "compass_task"
-            and b.get("task_id") in considered_ids
-            and not b.get("is_fixed")
+            and (
+                (b.get("task_id") in considered_ids and not b.get("is_fixed"))
+                or str(b.get("status") or "").lower().strip() in INACTIVE_TASK_STATUSES
+            )
         )
     ]
 
@@ -223,6 +286,7 @@ async def _load_rehearsal_context(
         "tasks_truncated": tasks_truncated,
         "truncation_note": truncation_note,
         "scoped_deps": scoped_deps,
+        "fixed_slots": fixed_slots,
         "filtered_busy": filtered_busy,
         "free_windows": free_windows,
         "buffer_minutes": buffer_minutes,
@@ -284,7 +348,7 @@ async def run_rehearsal_endpoint(
         include_demo=bool(req.include_demo),
     )
 
-    sim_result = await asyncio.to_thread(
+    sim_result = await _run_bounded(
         run_rehearsal_simulation,
         ctx["considered_tasks"],
         ctx["free_windows"],
@@ -297,6 +361,7 @@ async def run_rehearsal_endpoint(
         calibration_source=ctx["calibration"].source,
         buffer_minutes=ctx["buffer_minutes"],
         horizon_days=_HORIZON_DAYS,
+        fixed_slots=ctx["fixed_slots"],
     )
 
     try:
@@ -376,7 +441,7 @@ async def search_rehearsal_options_endpoint(
 
     constraints = parsed_rules.constraints
 
-    search_result = await asyncio.to_thread(
+    search_result = await _run_bounded(
         search_rehearsal_options,
         ctx["considered_tasks"],
         ctx["free_windows"],
@@ -394,6 +459,7 @@ async def search_rehearsal_options_endpoint(
         overrun_distributions=ctx["calibration"].priors,
         calibration_source=ctx["calibration"].source,
         horizon_days=_HORIZON_DAYS,
+        fixed_slots=ctx["fixed_slots"],
     )
 
     return {

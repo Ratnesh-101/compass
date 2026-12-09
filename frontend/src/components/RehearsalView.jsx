@@ -305,7 +305,7 @@ export default function RehearsalView({
             </h2>
             <p style={{ color: 'var(--text-secondary)', maxWidth: '640px', margin: 0 }}>
               Runs 200 deterministic simulations over your open tasks and saved schedule preferences using a{' '}
-              <strong>{PRIOR_ESTIMATE_LABEL}</strong> of task overruns until 15 task events are recorded. Nothing on your schedule is modified.
+              <strong>{PRIOR_ESTIMATE_LABEL}</strong> of task overruns until 15 of your tasks have an outcome (finished on time or slipped). Nothing on your schedule is modified.
             </p>
             {canOfferSampleInIdle && (
               <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginTop: '4px' }}>

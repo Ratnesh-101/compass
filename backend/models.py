@@ -229,6 +229,10 @@ class FrontendTaskOut(BaseModel):
     cognitive_conflict: Optional[Dict[str, Any]] = None
 
 
+# One week: no single task may claim more (bounds the scheduler and Week Rehearsal work per task).
+MAX_TASK_DURATION_MINUTES = 10080
+
+
 class CreateTaskRequest(BaseModel):
     title: str
     domain: Optional[str] = "general"
@@ -238,7 +242,7 @@ class CreateTaskRequest(BaseModel):
     status: Optional[str] = "open"
     description: Optional[str] = None
     notes: Optional[str] = None
-    duration_minutes: Optional[int] = 60
+    duration_minutes: Optional[int] = Field(default=60, le=MAX_TASK_DURATION_MINUTES)
     scheduled_start: Optional[str] = None
     scheduled_end: Optional[str] = None
     is_fixed: Optional[bool] = False
@@ -256,7 +260,7 @@ class UpdateTaskRequest(BaseModel):
     status: Optional[str] = None
     description: Optional[str] = None
     notes: Optional[str] = None
-    duration_minutes: Optional[int] = None
+    duration_minutes: Optional[int] = Field(default=None, le=MAX_TASK_DURATION_MINUTES)
     scheduled_start: Optional[str] = None
     scheduled_end: Optional[str] = None
     is_fixed: Optional[bool] = None

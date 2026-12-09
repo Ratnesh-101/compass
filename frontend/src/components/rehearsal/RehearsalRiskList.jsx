@@ -5,6 +5,7 @@ const RISK_STYLES = {
   medium: { bg: 'var(--bg-card-soft)', text: 'var(--amber-text)', prefix: '~' },
   low: { bg: 'var(--bg-card-soft)', text: 'var(--text-secondary)', prefix: '·' },
   clear: { bg: 'var(--bg-card-soft)', text: 'var(--guide-green-text)', prefix: '✓' },
+  later: { bg: 'var(--bg-card-soft)', text: 'var(--text-secondary)', prefix: '→' },
 }
 
 export default function RehearsalRiskList({ riskList }) {
@@ -67,7 +68,7 @@ export default function RehearsalRiskList({ riskList }) {
                   {rs.prefix} {task.riskLabel}
                 </span>
                 <span className="mono" style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text-primary)', minWidth: '42px', textAlign: 'right' }}>
-                  {task.missPctText} miss
+                  {task.notDueThisWeek ? `${task.fitPctText} fits` : `${task.missPctText} miss`}
                 </span>
               </div>
             </li>

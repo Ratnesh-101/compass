@@ -190,12 +190,17 @@ async def upsert_rehearsal_forecast(
     return _row_to_forecast(row)
 
 
+RESOLVE_BATCH_LIMIT = 500
+RESOLVED_HISTORY_LIMIT = 500
+
+
 async def resolve_pending_rehearsals(
     conn: DbConn,
     *,
     owner_id: Optional[str] = None,
     now: Optional[datetime] = None,
     dry_run: bool = False,
+    limit: int = RESOLVE_BATCH_LIMIT,
 ) -> Dict[str, int]:
     """Score unresolved rehearsals whose task deadlines have passed (owner-scoped or all owners)."""
     now_utc = now if now is not None else datetime.now(timezone.utc)
@@ -216,8 +221,10 @@ async def resolve_pending_rehearsals(
             FROM rehearsals
             WHERE resolved_at IS NULL AND LOWER(owner_id) = LOWER($1)
             ORDER BY created_at ASC, id ASC
+            LIMIT $2
             """,
             clean_owner,
+            limit,
         )
     else:
         pending_rows = await conn.fetch(
@@ -228,7 +235,9 @@ async def resolve_pending_rehearsals(
             FROM rehearsals
             WHERE resolved_at IS NULL
             ORDER BY created_at ASC, id ASC
-            """
+            LIMIT $1
+            """,
+            limit,
         )
 
     if not pending_rows:
@@ -312,7 +321,7 @@ async def list_owner_rehearsals(
     *,
     limit: int = 20,
 ) -> Dict[str, Any]:
-    """Return recent forecasts (up to ``limit``) and all resolved forecasts for calibration."""
+    """Return recent forecasts (up to ``limit``) and the latest resolved forecasts (bounded) for calibration."""
     clean_owner = _norm_owner(owner_id)
     if not clean_owner:
         return {"forecasts": [], "total_forecasts": 0, "resolved_forecasts": []}
@@ -343,8 +352,10 @@ async def list_owner_rehearsals(
         FROM rehearsals
         WHERE LOWER(owner_id) = LOWER($1) AND resolved_at IS NOT NULL
         ORDER BY forecast_local_date DESC, id DESC
+        LIMIT $2
         """,
         clean_owner,
+        RESOLVED_HISTORY_LIMIT,
     )
     return {
         "forecasts": [_row_to_forecast(r) for r in recent_rows],

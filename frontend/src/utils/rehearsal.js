@@ -7,6 +7,11 @@ export const PLAYBACK_STEP_MS = 650
 
 export function formatCalibrationLabel(calibration = null) {
   if (calibration?.source === 'history') {
+    // Calibration counts distinct tasks with an outcome (finished on time or slipped), not raw events.
+    const tasks = Number(calibration.tasks_with_outcome)
+    if (Number.isFinite(tasks) && tasks > 0) {
+      return `from ${Math.round(tasks)} of your past tasks`
+    }
     const count = Number(calibration.events)
     if (Number.isFinite(count) && count >= 0) {
       return `from your last ${Math.round(count)} task events`
@@ -211,9 +216,15 @@ export function formatTaskRiskList(perTaskMissProb = []) {
   return items
     .map((item) => {
       const missProb = Math.max(0, Math.min(1, Number(item.miss_probability ?? 0)))
+      // Not due within the 7-day horizon: it can never "miss" this week, it only fits or waits.
+      const notDueThisWeek = Boolean(item.not_due_this_week)
+      const fitProb = 1 - Math.max(0, Math.min(1, Number(item.unplaced_probability ?? 0)))
       let riskLevel = 'clear'
       let riskLabel = 'On track'
-      if (missProb >= 0.5) {
+      if (notDueThisWeek) {
+        riskLevel = 'later'
+        riskLabel = 'Not due this week'
+      } else if (missProb >= 0.5) {
         riskLevel = 'high'
         riskLabel = 'High risk'
       } else if (missProb >= 0.15) {
@@ -236,9 +247,12 @@ export function formatTaskRiskList(perTaskMissProb = []) {
         missPctText: formatPercent(missProb),
         riskLevel,
         riskLabel,
+        notDueThisWeek,
+        fitPctText: formatPercent(fitProb),
       }
     })
     .sort((a, b) => {
+      if (a.notDueThisWeek !== b.notDueThisWeek) return a.notDueThisWeek ? 1 : -1
       if (b.missProb !== a.missProb) return b.missProb - a.missProb
       return String(a.title).localeCompare(String(b.title))
     })

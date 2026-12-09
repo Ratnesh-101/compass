@@ -8,9 +8,10 @@ inter-task buffers, and deadline satisfaction.
 
 from __future__ import annotations
 
+import heapq
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 import logging
 import sys
 from pathlib import Path
@@ -247,16 +248,8 @@ def _raw_due(t: Dict[str, Any]) -> Any:
     return None
 
 
-def sort_tasks_for_scheduling(
-    tasks: Sequence[Dict[str, Any]],
-    now: Optional[datetime | str] = None,
-    tz_name: Optional[str] = None,
-) -> List[Dict[str, Any]]:
-    """Sort tasks for scheduling: earliest deadline first (overdue first), ties broken by priority, duration, id."""
-    if not tasks:
-        return []
-    zone = resolve_zone(tz_name)
-
+def _task_sort_key_fn(zone: Any) -> Callable[[Dict[str, Any]], Tuple[int, datetime, int, int, Tuple[int, Any]]]:
+    """Scheduling order key: deadline first (none last), then priority, duration, id."""
     def task_sort_key(t: Dict[str, Any]) -> Tuple[int, datetime, int, int, Tuple[int, Any]]:
         due_dt = normalize_task_deadline(_raw_due(t), zone=zone)
         has_dl = 0 if due_dt is not None else 1
@@ -265,8 +258,18 @@ def sort_tasks_for_scheduling(
         prio_rank = -PRIORITY_WEIGHTS.get(prio, 2)
         duration = int(t.get("duration_minutes") or DEFAULT_TASK_MINUTES)
         return (has_dl, dl_moment, prio_rank, duration, _id_sort_key(t.get("id")))
+    return task_sort_key
 
-    return sorted(tasks, key=task_sort_key)
+
+def sort_tasks_for_scheduling(
+    tasks: Sequence[Dict[str, Any]],
+    now: Optional[datetime | str] = None,
+    tz_name: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Sort tasks for scheduling: earliest deadline first (overdue first), ties broken by priority, duration, id."""
+    if not tasks:
+        return []
+    return sorted(tasks, key=_task_sort_key_fn(resolve_zone(tz_name)))
 
 
 def allocate_task_slots(
@@ -280,6 +283,7 @@ def allocate_task_slots(
     tz_name: Optional[str] = None,
     now: Optional[datetime | str] = None,
     spread_days: bool = False,
+    chunk_predecessor: Optional[Mapping[int, int]] = None,
 ) -> Dict[str, Any]:
     """Deterministically allocate tasks into available time windows.
 
@@ -298,6 +302,9 @@ def allocate_task_slots(
       3. Priority weight (urgent > high > medium > low)
       4. Duration (shorter tasks first)
       5. ID ascending
+
+    ``chunk_predecessor`` (chunk id -> previous chunk id of the same task) lets a chunk start right where
+    its predecessor ended: the inter-task buffer is never required between two chunks of one task.
     """
     zone = resolve_zone(tz_name)
     if not tasks:
@@ -339,32 +346,58 @@ def allocate_task_slots(
             if p in scheduled_map or (p in candidate_ids and p not in inactive_ids)
         ]
 
-    remaining_tasks = list(tasks)
+    # Precompute each task's sort key and blocking prerequisites once. Keys never change while
+    # allocating and a task only becomes ready when a prerequisite is placed, so a heap of ready
+    # tasks keyed by (sort key, input index) picks exactly what re-sorting the ready set each
+    # iteration picked (ties keep input order, like the stable sort did).
+    sort_key = _task_sort_key_fn(zone)
+    blocking: List[List[int]] = []
+    dependents_by_id: Dict[int, List[int]] = {}
+    for idx, t in enumerate(tasks):
+        tid0 = t.get("id")
+        deps0 = dep_map.get(int(tid0), []) if tid0 is not None else []
+        blocking.append([p for p in deps0 if p in candidate_ids and p not in inactive_ids])
+        for p in set(blocking[idx]):
+            dependents_by_id.setdefault(p, []).append(idx)
+    taken = [False] * len(tasks)
+    queued = [False] * len(tasks)
+    ready_heap: List[Tuple[Any, int]] = []
+
+    def _queue_if_ready(idx: int) -> None:
+        if not queued[idx] and all(p in scheduled_map for p in blocking[idx]):
+            queued[idx] = True
+            heapq.heappush(ready_heap, (sort_key(tasks[idx]), idx))
+
+    for idx in range(len(tasks)):
+        _queue_if_ready(idx)
+    remaining_count = len(tasks)
     floor = _ensure_utc(not_before) if not_before is not None else None
     if now is not None:
         now_floor = ceil_to_quarter_hour(now)
         floor = max(floor, now_floor) if floor is not None else now_floor
-    free_blocks: List[List[datetime]] = []
+    # Each block is (raw_start, end, buffer_after_tid, chunk_only):
+    # - buffer_after_tid: task id whose trailing buffer immediately precedes raw_start (None for input windows)
+    # - chunk_only: True when (end - raw_start) < max(15, buffer_minutes) and kept only for a chunk_predecessor child
+    free_blocks: List[Tuple[datetime, datetime, Optional[int], bool]] = []
     for w in available_windows:
         w_start = max(w.start, floor) if floor else w.start
         if w.end > w_start:
-            free_blocks.append([w_start, w.end])
+            free_blocks.append((w_start, w.end, None, False))
 
     scheduled: List[Dict[str, Any]] = []
     unassigned: List[Dict[str, Any]] = []
     conflicts: List[Dict[str, Any]] = []
 
     buf_delta = timedelta(minutes=buffer_minutes)
+    min_block_seconds = max(15, buffer_minutes) * 60
+    chunk_parents = {int(v) for v in chunk_predecessor.values() if v is not None} if chunk_predecessor else set()
     day_load: Dict[date, int] = {}
 
-    while remaining_tasks:
-        ready_tasks = []
-        for t in remaining_tasks:
-            if all(p in scheduled_map for p in live_prereqs(t.get("id"))):
-                ready_tasks.append(t)
-
-        if not ready_tasks:
-            for t in remaining_tasks:
+    while remaining_count:
+        if not ready_heap:
+            for idx, t in enumerate(tasks):
+                if taken[idx]:
+                    continue
                 unassigned.append({
                     "task_id": t.get("id"),
                     "title": t.get("title"),
@@ -375,8 +408,10 @@ def allocate_task_slots(
                 })
             break
 
-        task = sort_tasks_for_scheduling(ready_tasks, now=floor, tz_name=tz_name)[0]
-        remaining_tasks.remove(task)
+        _, pick = heapq.heappop(ready_heap)
+        task = tasks[pick]
+        taken[pick] = True
+        remaining_count -= 1
 
         duration_min = int(task.get("duration_minutes") or DEFAULT_TASK_MINUTES)
         needed_delta = timedelta(minutes=duration_min)
@@ -386,8 +421,13 @@ def allocate_task_slots(
 
         tid = task.get("id")
         prereqs = live_prereqs(tid)
+        # Same-task chunk chain: the previous chunk's end is a seamless start (no inter-task buffer).
+        pred_chunk = chunk_predecessor.get(int(tid)) if chunk_predecessor and tid is not None else None
+        link_end = scheduled_map[pred_chunk]["scheduled_end"] if pred_chunk in scheduled_map else None
         if prereqs:
-            earliest_allowed_start = max(scheduled_map[p]["scheduled_end"] + buf_delta for p in prereqs)
+            earliest_allowed_start = max(
+                scheduled_map[p]["scheduled_end"] + (timedelta(0) if p == pred_chunk else buf_delta) for p in prereqs
+            )
         else:
             earliest_allowed_start = datetime.min.replace(tzinfo=timezone.utc)
 
@@ -396,7 +436,11 @@ def allocate_task_slots(
 
         candidates: List[Tuple[int, datetime, datetime]] = []
         for i, block in enumerate(free_blocks):
-            b_start, b_end = block[0], block[1]
+            raw_start, b_end, buf_tid, chunk_only = block
+            is_chunk_continuation = pred_chunk is not None and buf_tid == pred_chunk and link_end is not None
+            if chunk_only and not is_chunk_continuation:
+                continue
+            b_start = link_end if is_chunk_continuation else raw_start
             slot_start = max(b_start, earliest_allowed_start)
             if floor is not None:
                 slot_start = max(slot_start, floor)
@@ -427,7 +471,7 @@ def allocate_task_slots(
             if spread_days:
                 candidates.sort(key=lambda c: (day_load.get(c[1].astimezone(zone).date(), 0), c[1]))
             i, slot_start, slot_end = candidates[0]
-            b_start, b_end = free_blocks[i][0], free_blocks[i][1]
+            raw_start, b_end, raw_buf_tid, raw_chunk_only = free_blocks[i]
             scheduled.append({
                 "task_id": task.get("id"),
                 "title": task.get("title"),
@@ -438,22 +482,29 @@ def allocate_task_slots(
                 "scheduled_end": slot_end.isoformat(),
                 "has_deadline": due_limit is not None,
             })
-            day_key = slot_start.astimezone(zone).date()
-            day_load[day_key] = day_load.get(day_key, 0) + duration_min
+            if spread_days:
+                day_key = slot_start.astimezone(zone).date()
+                day_load[day_key] = day_load.get(day_key, 0) + duration_min
 
             if tid is not None:
                 scheduled_map[int(tid)] = {
                     "scheduled_start": slot_start,
                     "scheduled_end": slot_end,
                 }
+                for dep_idx in dependents_by_id.get(int(tid), ()):
+                    _queue_if_ready(dep_idx)
 
-            new_pieces: List[List[datetime]] = []
-            if slot_start > b_start and (slot_start - b_start).total_seconds() >= max(15, buffer_minutes) * 60:
-                new_pieces.append([b_start, slot_start])
+            int_tid = int(tid) if tid is not None else None
+            has_chunk_child = int_tid is not None and int_tid in chunk_parents
+            new_pieces: List[Tuple[datetime, datetime, Optional[int], bool]] = []
+            if slot_start > raw_start and (slot_start - raw_start).total_seconds() >= min_block_seconds:
+                new_pieces.append((raw_start, slot_start, raw_buf_tid, raw_chunk_only))
 
             after_start = slot_end + buf_delta
-            if after_start < b_end and (b_end - after_start).total_seconds() >= max(15, buffer_minutes) * 60:
-                new_pieces.append([after_start, b_end])
+            if after_start < b_end and (b_end - after_start).total_seconds() >= min_block_seconds:
+                new_pieces.append((after_start, b_end, int_tid, False))
+            elif has_chunk_child and b_end > slot_end:
+                new_pieces.append((after_start, b_end, int_tid, True))
 
             free_blocks[i:i + 1] = new_pieces
 

@@ -263,7 +263,8 @@ def test_chunks_chain_in_order_and_dependents_wait_for_last_chunk():
     child_blocks = [b for b in blocks if b["task_id"] == 2]
     assert len(parent_blocks) == 2
     assert len(child_blocks) == 1
-    assert parent_blocks[0]["scheduled_end"] < parent_blocks[1]["scheduled_start"]
+    # Chunks of one task may sit back to back (no inter-task buffer); the dependent still waits.
+    assert parent_blocks[0]["scheduled_end"] <= parent_blocks[1]["scheduled_start"]
     assert parent_blocks[1]["scheduled_end"] < child_blocks[0]["scheduled_start"]
 
 

@@ -1,6 +1,6 @@
 # Week Rehearsal (Dress Rehearsal)
 
-Week Rehearsal stress-tests the next 7 days of your open and in-progress tasks against your saved scheduling preferences, Google Calendar free/busy blocks, and prerequisite task dependencies. It reports honest odds with a 90% Wilson score confidence interval, highlights the most likely break day, searches for minimal constraint-respecting fixes, applies approved edits transactionally with one-click undo, and scores past forecasts once deadlines pass.
+Week Rehearsal stress-tests the next 7 days of your open and in-progress tasks against your saved scheduling preferences, Google Calendar free/busy blocks, and prerequisite task dependencies. Only tasks due on or before the 7th day (overdue included) count toward the odds and the break day; tasks with no deadline or a later one are still scheduled after them as time allows and are listed as "Not due this week", never as a miss. It reports honest odds with a 90% Wilson score confidence interval, highlights the most likely break day, searches for minimal constraint-respecting fixes, applies approved edits transactionally with one-click undo, and scores past forecasts once deadlines pass.
 
 ## Architecture (Real Modules)
 
@@ -14,7 +14,7 @@ flowchart LR
   Sample --> TasksDB[("tasks + task_dependencies")]
 
   TasksDB -->|trg_tasks_log_event| Events[("task_events (task_events.py)")]
-  Events --> Calib["rehearsal_calibration.py (Beta shrinkage >= 15 events; else priors)"]
+  Events --> Calib["rehearsal_calibration.py (Beta shrinkage >= 15 tasks with an outcome; else priors)"]
   Cal["calendar.py (get_calendar_freebusy)"] --> Win["scheduler.py (get_available_windows)"]
 
   Router -->|POST /run & /options| Sim["rehearsal_sim.py (200 CRN runs over allocate_task_slots)"]
@@ -51,7 +51,7 @@ flowchart LR
 > **Setup:** Open Compass in the browser (anonymous guest session starts automatically) and navigate to **Rehearsal** in the left sidebar (or bottom mobile bar). For a clean walkthrough, start with an account or fresh guest session that has zero open tasks.
 
 1. **0:00 – 0:30 | Empty State & Sample Week (`Load a sample week`)**
-   - On the **Week Rehearsal** page, point out the idle card explaining that Compass runs 200 deterministic simulations using a **prior-based estimate** of task overruns until 15 task events are recorded.
+   - On the **Week Rehearsal** page, point out the idle card explaining that Compass runs 200 deterministic simulations using a **prior-based estimate** of task overruns until 15 tasks have an outcome (finished on time or slipped, including completed after the deadline).
    - Click **Load a sample week** (or click **Rehearse my week** first to show the **No open tasks to rehearse** empty state, then click **Load a sample week**).
    - `POST /api/rehearsal/sample` creates 6 clearly labelled sample tasks with 4 dependency edges for the caller only, activates the **Demo data** banner (`Reset demo`), and automatically runs the first 200-run rehearsal.
 

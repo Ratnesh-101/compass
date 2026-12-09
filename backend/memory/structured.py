@@ -7,7 +7,7 @@ Used by the router skills and API endpoints.
 
 from datetime import date, datetime, time as dt_time, timezone
 import logging
-from typing import Optional, Union, Any
+from typing import Any, Iterable, Optional, Union
 import asyncpg
 from asyncpg.pool import PoolConnectionProxy
 
@@ -606,6 +606,21 @@ async def get_downstream_tasks(conn: DbConn, task_id: int) -> list[dict]:
 async def get_all_dependencies_map(conn: DbConn) -> dict[int, list[int]]:
     """Return a mapping of task_id -> list of prerequisite task_ids."""
     rows = await conn.fetch("SELECT task_id, depends_on_task_id FROM task_dependencies")
+    dep_map: dict[int, list[int]] = {}
+    for r in rows:
+        dep_map.setdefault(r["task_id"], []).append(r["depends_on_task_id"])
+    return dep_map
+
+
+async def get_dependencies_for_tasks(conn: DbConn, task_ids: Iterable[int]) -> dict[int, list[int]]:
+    """Prerequisite map (task_id -> prerequisite ids) for the given tasks only."""
+    ids = sorted({int(t) for t in task_ids})
+    if not ids:
+        return {}
+    rows = await conn.fetch(
+        "SELECT task_id, depends_on_task_id FROM task_dependencies WHERE task_id = ANY($1::int[]) ORDER BY task_id, depends_on_task_id",
+        ids,
+    )
     dep_map: dict[int, list[int]] = {}
     for r in rows:
         dep_map.setdefault(r["task_id"], []).append(r["depends_on_task_id"])

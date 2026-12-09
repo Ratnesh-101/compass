@@ -18,6 +18,8 @@ from backend.services.rehearsal_sim import (
     PRIOR_CALIBRATION_SOURCE,
     DomainOverrunPrior,
 )
+from backend.services.scheduler import _raw_due, normalize_task_deadline
+from backend.services.user_timezone import resolve_zone
 
 MIN_CALIBRATION_EVENTS = 15
 
@@ -48,11 +50,13 @@ class CalibrationResult:
     events: int
     priors: Dict[str, DomainOverrunPrior]
     per_domain: Dict[str, Dict[str, Any]]
+    tasks_with_outcome: int = 0
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "source": self.source,
             "events": self.events,
+            "tasks_with_outcome": self.tasks_with_outcome,
             "per_domain": self.per_domain,
         }
 
@@ -103,6 +107,15 @@ def is_done_transition(event: Mapping[str, Any]) -> bool:
     return new_status == "done" and old_status != "done"
 
 
+def is_late_done_event(event: Mapping[str, Any], zone: Any = None) -> bool:
+    """True when a transition into ``done`` happened after the task's deadline (a slip without "overdue")."""
+    if not is_done_transition(event):
+        return False
+    deadline = normalize_task_deadline(_raw_due(dict(event)), zone=zone)
+    done_at = _parse_dt(event.get("created_at"))
+    return deadline is not None and done_at is not None and done_at > deadline
+
+
 def _adjust_prior(base: DomainOverrunPrior, delta_slip: float, source: str) -> DomainOverrunPrior:
     low = _clamp(base.low + _SHIFT_WEIGHTS["low"] * delta_slip, *CALIBRATION_BOUNDS["low"])
     mode = _clamp(base.mode + _SHIFT_WEIGHTS["mode"] * delta_slip, *CALIBRATION_BOUNDS["mode"])
@@ -123,19 +136,42 @@ def calibrate_overrun_priors(
     base_priors: Optional[Mapping[str, DomainOverrunPrior]] = None,
     task_domains: Optional[Mapping[Any, str]] = None,
     min_events: int = MIN_CALIBRATION_EVENTS,
+    tz_name: Optional[str] = None,
 ) -> CalibrationResult:
     """Estimate per-domain overrun distributions from owner-scoped ``task_events`` rows.
 
-    Below ``min_events`` (default 15), returns ``base_priors`` unchanged with ``source="prior"``.
-    At or above ``min_events``, aggregates per-task outcomes (slip vs done-without-slip),
-    applies Beta shrinkage toward ``PRIOR_SLIP_RATES``, and shifts/widens each domain's
-    triangular prior within ``CALIBRATION_BOUNDS``.
+    Each task contributes one outcome: slipped (rescheduled later, went overdue, or completed after
+    its ``due_at``/``due_date`` deadline in ``tz_name``) or on time (completed with no slip).
+    Below ``min_events`` (default 15) distinct tasks with an outcome, returns ``base_priors``
+    unchanged with ``source="prior"``. Otherwise applies Beta shrinkage toward ``PRIOR_SLIP_RATES``
+    and shifts/widens each domain's triangular prior within ``CALIBRATION_BOUNDS``.
     """
     priors_in: Dict[str, DomainOverrunPrior] = dict(base_priors or DEFAULT_DOMAIN_OVERRUN_PRIORS)
+    zone = resolve_zone(tz_name)
     # Only slips and completions say anything about pace; deletes and other edits are not evidence.
     total_events = sum(1 for ev in events if is_slip_event(ev) or is_done_transition(ev))
 
-    if total_events < min_events:
+    # Track per-task outcomes so repeated reschedules on one task do not outweigh other tasks,
+    # and a later "done" click never erases an earlier slip on the same task.
+    task_outcomes: Dict[Any, Dict[str, Any]] = {}
+    for idx, ev in enumerate(events):
+        tid = ev.get("task_id")
+        task_key = ("id", tid) if tid is not None else ("anon", idx)
+        raw_dom = ev.get("domain")
+        if raw_dom is None and task_domains is not None and tid is not None:
+            raw_dom = task_domains.get(tid)
+        domain = _normalize_domain(raw_dom, priors_in)
+
+        state = task_outcomes.setdefault(task_key, {"domain": domain, "slipped": False, "done": False})
+        if raw_dom is not None:
+            state["domain"] = domain
+        if is_slip_event(ev) or is_late_done_event(ev, zone):
+            state["slipped"] = True
+        elif is_done_transition(ev):
+            state["done"] = True
+    tasks_with_outcome = sum(1 for st in task_outcomes.values() if st["slipped"] or st["done"])
+
+    if tasks_with_outcome < min_events:
         unchanged = {
             dom: DomainOverrunPrior(low=p.low, mode=p.mode, high=p.high, source=PRIOR_CALIBRATION_SOURCE)
             for dom, p in priors_in.items()
@@ -159,26 +195,8 @@ def calibrate_overrun_priors(
             events=total_events,
             priors=unchanged,
             per_domain=per_domain,
+            tasks_with_outcome=tasks_with_outcome,
         )
-
-    # Track per-task outcomes so repeated reschedules on one task do not outweigh other tasks,
-    # and a later "done" click never erases an earlier slip on the same task.
-    task_outcomes: Dict[Any, Dict[str, Any]] = {}
-    for idx, ev in enumerate(events):
-        tid = ev.get("task_id")
-        task_key = ("id", tid) if tid is not None else ("anon", idx)
-        raw_dom = ev.get("domain")
-        if raw_dom is None and task_domains is not None and tid is not None:
-            raw_dom = task_domains.get(tid)
-        domain = _normalize_domain(raw_dom, priors_in)
-
-        state = task_outcomes.setdefault(task_key, {"domain": domain, "slipped": False, "done": False})
-        if raw_dom is not None:
-            state["domain"] = domain
-        if is_slip_event(ev):
-            state["slipped"] = True
-        elif is_done_transition(ev):
-            state["done"] = True
 
     domain_counts: Dict[str, Dict[str, int]] = {
         dom: {"slips": 0, "on_time": 0} for dom in priors_in
@@ -224,6 +242,7 @@ def calibrate_overrun_priors(
         events=total_events,
         priors=calibrated_priors,
         per_domain=per_domain,
+        tasks_with_outcome=tasks_with_outcome,
     )
 
 
@@ -235,5 +254,6 @@ __all__ = [
     "PRIOR_SLIP_RATES",
     "calibrate_overrun_priors",
     "is_done_transition",
+    "is_late_done_event",
     "is_slip_event",
 ]

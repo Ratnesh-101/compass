@@ -215,7 +215,10 @@ async def apply_rehearsal_edits(
                     raise HTTPException(status_code=422, detail="Only open or in-progress tasks can be postponed.")
                 if str(row["priority"] or "medium").lower().strip() == "urgent":
                     raise HTTPException(status_code=422, detail="Urgent tasks cannot be postponed.")
-                if row["due_date"] is not None and new_due <= row["due_date"]:
+                current_due = row["due_date"]
+                if current_due is None and row["due_at"] is not None:
+                    current_due = _ensure_utc(row["due_at"]).astimezone(zone).date()
+                if current_due is not None and new_due <= current_due:
                     raise HTTPException(status_code=422, detail="New due date must be later than current due date.")
 
                 old_due_at = row["due_at"]

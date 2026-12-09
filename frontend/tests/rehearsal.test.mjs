@@ -134,6 +134,22 @@ test('formatTaskRiskList sorts highest risk first with text labels', () => {
   assert.equal(list[2].riskLabel, 'On track')
 })
 
+test('formatTaskRiskList lists tasks not due this week separately instead of as high risk', () => {
+  const list = formatTaskRiskList([
+    { task_id: 7, title: 'Semester Essay', due_date: '2026-12-30', miss_probability: 0, not_due_this_week: true, unplaced_probability: 0.6 },
+    { task_id: 8, title: 'Backlog', miss_probability: 0, not_due_this_week: true, unplaced_probability: 0 },
+    { task_id: 9, title: 'Lab Report', due_date: '2026-12-09', miss_probability: 0.2 },
+  ])
+
+  assert.deepEqual(list.map((t) => t.taskId), [9, 8, 7])
+  assert.equal(list[0].riskLabel, 'Moderate risk')
+  assert.equal(list[2].riskLabel, 'Not due this week')
+  assert.equal(list[2].riskLevel, 'later')
+  assert.equal(list[2].notDueThisWeek, true)
+  assert.equal(list[2].fitPctText, '40%')
+  assert.equal(list[1].fitPctText, '100%')
+})
+
 test('getRehearsalViewState distinguishes loading, error, idle, empty, and ready', () => {
   assert.equal(getRehearsalViewState({ loading: true, error: 'x', data: null }), 'loading')
   assert.equal(getRehearsalViewState({ loading: false, error: 'Boom', data: null }), 'error')
@@ -181,6 +197,7 @@ test('formatCalibrationLabel and formatOddsRange switch honestly between prior a
 
   const histOdds = formatOddsRange({ low: 0.4, high: 0.6 }, 0.5, { source: 'history', events: 18 })
   assert.equal(histOdds.label, 'from your last 18 task events')
+  assert.equal(formatCalibrationLabel({ source: 'history', events: 40, tasks_with_outcome: 16 }), 'from 16 of your past tasks')
 })
 
 test('groupSampleBlocksByDay preserves part/parts and formatUnplacedSampleTasks formats unplaced entries', () => {
