@@ -195,12 +195,7 @@ async def prune_expired_guest_rehearsals(
                     """
                     SELECT COUNT(*) FROM rehearsals
                     WHERE created_at < now() - ($1 || ' days')::interval
-                      AND (
-                          is_guest = TRUE
-                          OR owner_id LIKE 'guest_%'
-                          OR owner_id IN (SELECT guest_id FROM guest_mint_log)
-                          OR owner_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-                      )
+                      AND is_guest = TRUE
                     """,
                     interval,
                 )
@@ -210,12 +205,7 @@ async def prune_expired_guest_rehearsals(
             """
             DELETE FROM rehearsals
             WHERE created_at < now() - ($1 || ' days')::interval
-              AND (
-                  is_guest = TRUE
-                  OR owner_id LIKE 'guest_%'
-                  OR owner_id IN (SELECT guest_id FROM guest_mint_log)
-                  OR owner_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-              )
+              AND is_guest = TRUE  -- only rows flagged as guest; never guess from the owner id shape
             """,
             interval,
         )

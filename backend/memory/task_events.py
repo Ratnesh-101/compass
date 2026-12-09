@@ -85,6 +85,9 @@ def _normalize_since(since: Optional[Union[datetime, str]]) -> Optional[datetime
     raise TypeError("since must be a datetime, ISO string, or None")
 
 
+MAX_TASK_EVENTS_FETCH = 2000
+
+
 async def list_task_events(
     conn: DbConn,
     user_id: Optional[str],
@@ -95,25 +98,33 @@ async def list_task_events(
         return []
 
     since_dt = _normalize_since(since)
+    # Bounded to the most recent MAX_TASK_EVENTS_FETCH rows, returned oldest first.
     rows = await conn.fetch(
         """
-        SELECT e.id,
-               e.task_id,
-               t.domain,
-               e.old_status,
-               e.new_status,
-               e.old_scheduled_start,
-               e.new_scheduled_start,
-               e.old_deleted_at,
-               e.new_deleted_at,
-               e.created_at
-        FROM task_events e
-        JOIN tasks t ON t.id = e.task_id
-        WHERE LOWER(t.user_id) = LOWER($1)
-          AND ($2::timestamptz IS NULL OR e.created_at >= $2)
-        ORDER BY e.created_at ASC, e.id ASC
+        SELECT * FROM (
+            SELECT e.id,
+                   e.task_id,
+                   t.domain,
+                   t.due_date,
+                   t.due_at,
+                   e.old_status,
+                   e.new_status,
+                   e.old_scheduled_start,
+                   e.new_scheduled_start,
+                   e.old_deleted_at,
+                   e.new_deleted_at,
+                   e.created_at
+            FROM task_events e
+            JOIN tasks t ON t.id = e.task_id
+            WHERE LOWER(t.user_id) = LOWER($1)
+              AND ($2::timestamptz IS NULL OR e.created_at >= $2)
+            ORDER BY e.created_at DESC, e.id DESC
+            LIMIT $3
+        ) recent
+        ORDER BY created_at ASC, id ASC
         """,
         user_id,
         since_dt,
+        MAX_TASK_EVENTS_FETCH,
     )
     return [dict(r) for r in rows]

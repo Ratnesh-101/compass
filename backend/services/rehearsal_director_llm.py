@@ -115,6 +115,30 @@ def _tighten_constraints(
     )
 
 
+async def global_model_cap_reached() -> bool:
+    """True once today's model calls (all skills, ``usage_log``) reach ``GLOBAL_DAILY_MODEL_CALL_CAP``.
+
+    Fails closed: if the count cannot be read the caller skips the optional LLM step.
+    """
+    from backend.memory.db import get_pool
+    from backend.services.budgets import _UTC_DAY_START
+
+    cap = int(getattr(get_settings(), "GLOBAL_DAILY_MODEL_CALL_CAP", 1000))
+    if cap <= 0:
+        return True
+    try:
+        pool = await get_pool()
+        if not pool:
+            logger.warning("Global model call cap check unavailable (no DB pool); skipping the rules LLM")
+            return True
+        async with pool.acquire() as conn:
+            used = await conn.fetchval(f"SELECT COUNT(*) FROM usage_log WHERE created_at >= {_UTC_DAY_START}")  # nosec B608
+        return int(used or 0) >= cap
+    except Exception as exc:
+        logger.warning("Global model call cap check failed (%s); skipping the rules LLM", type(exc).__name__)
+        return True
+
+
 async def parse_rules_with_director(
     text: Optional[str],
     tasks: Sequence[Mapping[str, Any]],
@@ -150,6 +174,10 @@ async def parse_rules_with_director(
         return det
     client = get_client_fn()
     if not llm_available(settings.NEBIUS_API_KEY) and not _is_mocked_client(client):
+        return det
+
+    if await global_model_cap_reached():
+        logger.info("Global daily model call cap reached; rehearsal rules use the deterministic result")
         return det
 
     if identity_id:

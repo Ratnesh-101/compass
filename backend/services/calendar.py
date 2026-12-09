@@ -247,7 +247,7 @@ async def get_calendar_freebusy(
             async with pool.acquire() as conn:
                 rows = await conn.fetch(
                     """
-                    SELECT id, title, domain, scheduled_start, scheduled_end, is_fixed
+                    SELECT id, title, domain, scheduled_start, scheduled_end, is_fixed, status
                     FROM tasks
                     WHERE deleted_at IS NULL
                       AND scheduled_start IS NOT NULL
@@ -272,6 +272,7 @@ async def get_calendar_freebusy(
                         "start": _ensure_utc(r["scheduled_start"]).isoformat(),
                         "end": _ensure_utc(r["scheduled_end"]).isoformat(),
                         "is_fixed": r["is_fixed"],
+                        "status": r.get("status"),
                         "source": "compass_task",
                     })
         except Exception as e:

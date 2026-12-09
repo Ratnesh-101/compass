@@ -22,7 +22,7 @@ from backend.services.user_timezone import resolve_timezone_name, resolve_zone
 
 SAMPLE_URL_PREFIX = f"{DEMO_URL_PREFIX}rehearsal-sample/"
 _ACTIVE_STATUSES = ("open", "in_progress")
-SAMPLE_LOAD_FACTOR = 0.72
+SAMPLE_LOAD_FACTOR = 0.76
 
 
 def _choose_sample_schedule_dates(

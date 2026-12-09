@@ -238,7 +238,8 @@ def test_protected_task_never_postponed_on_plateau():
     tasks = [
         {"id": 101, "title": "Protected Mon", "domain": "general", "priority": "low", "duration_minutes": 120, "due_date": "2026-12-07"},
         {"id": 102, "title": "Extra Mon", "domain": "general", "priority": "low", "duration_minutes": 120, "due_date": "2026-12-07"},
-        {"id": 103, "title": "Flexible Tue", "domain": "general", "priority": "low", "duration_minutes": 135, "due_date": "2026-12-08"},
+        # 150 + 15 buffer + 150 = 315 min > the 300 min a Tue evening block gives, so Tue needs a postpone.
+        {"id": 103, "title": "Flexible Tue", "domain": "general", "priority": "low", "duration_minutes": 150, "due_date": "2026-12-08"},
         {"id": 104, "title": "Protected Tue", "domain": "general", "priority": "low", "duration_minutes": 150, "due_date": "2026-12-08"},
     ]
     constraints = RehearsalConstraints(

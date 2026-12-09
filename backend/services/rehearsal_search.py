@@ -17,13 +17,12 @@ from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tupl
 from backend.services.cognitive_conflicts import _ensure_utc
 from backend.services.rehearsal_sim import (
     DEFAULT_DOMAIN_OVERRUN_PRIORS, DEFAULT_MAX_CHUNK_MINUTES, DEFAULT_REHEARSAL_RUNS, MAX_REHEARSAL_RUNS,
-    OverrunSpec, _WILSON_Z_90, _build_single_run_tasks, _compute_chunk_cap, _evaluate_run_misses,
-    _expand_run_tasks_into_chunks, _normalize_windows, _remap_allocation_to_real_tasks,
-    _resolve_calibration_source, _task_base_minutes, _task_crn_key, wilson_interval_90,
+    OverrunSpec, _WILSON_Z_90, _build_single_run_tasks, _compute_chunk_cap, _normalize_windows, _per_task_entry,
+    _resolve_calibration_source, _task_base_minutes, _task_crn_key, referenced_fixed_slots, rehearsal_horizon,
+    simulate_one_run, wilson_interval_90,
 )
 from backend.services.scheduler import (
-    TimeWindow, _parse_time_str, _raw_due, allocate_task_slots, get_available_windows,
-    merge_overlapping_intervals, normalize_task_deadline,
+    TimeWindow, _parse_time_str, _raw_due, get_available_windows, merge_overlapping_intervals, normalize_task_deadline,
 )
 from backend.services.user_timezone import resolve_timezone_name, resolve_zone
 
@@ -157,14 +156,32 @@ class _SearchContext:
     busy_blocks: Optional[Sequence[Union[TimeWindow, Mapping[str, Any]]]]
     bounds: Tuple[datetime, datetime, Tuple[date, ...], str, Any]
     sched: Tuple[int, time, time, FrozenSet[int], bool, int, bool, int]
+    fixed_existing: Mapping[int, Mapping[str, Any]]
 
 
-def _extract_dependents_map(tasks: Sequence[Mapping[str, Any]], task_keys: Sequence[Any], dependencies: Optional[Mapping[int, Sequence[int]]]) -> Dict[Any, Tuple[Any, ...]]:
+def postponed_task_copy(task: Mapping[str, Any], new_due: date, zone: Any) -> Dict[str, Any]:
+    """The task as ``apply_rehearsal_edits`` leaves it after a postpone: new due_date, same local due_at time."""
+    out = dict(task)
+    out["due_date"] = new_due
+    if out.get("due_at"):
+        old_local = _ensure_utc(out["due_at"]).astimezone(zone)
+        out["due_at"] = datetime.combine(new_due, old_local.time(), tzinfo=zone).astimezone(timezone.utc)
+    return out
+
+
+def _extract_dependents_map(
+    tasks: Sequence[Mapping[str, Any]], task_keys: Sequence[Any], dependencies: Optional[Mapping[int, Sequence[int]]],
+    fixed_ids: FrozenSet[int] = frozenset(),
+) -> Dict[Any, Tuple[Any, ...]]:
+    """Reverse dependency map. A fixed task is a dependent that can never be postponed with its prerequisite."""
     id_to_key = {int(t["id"]): key for key, t in zip(task_keys, tasks) if t.get("id") is not None}
     rev: Dict[Any, List[Any]] = {k: [] for k in task_keys}
     pairs = [(key, p) for key, t in zip(task_keys, tasks) for p in (t.get("depends_on") or [])]
     for child_raw, prereqs in (dependencies or {}).items():
-        if str(child_raw).lstrip("-").isdigit() and (ckey := id_to_key.get(int(child_raw))) is not None:
+        if not str(child_raw).lstrip("-").isdigit():
+            continue
+        ckey = id_to_key.get(int(child_raw)) or (("fixed", int(child_raw)) if int(child_raw) in fixed_ids else None)
+        if ckey is not None:
             pairs.extend((ckey, p) for p in prereqs)
     for ckey, prereq_raw in pairs:
         if str(prereq_raw).lstrip("-").isdigit() and (pkey := id_to_key.get(int(prereq_raw))) is not None and ckey not in rev[pkey]:
@@ -207,19 +224,25 @@ def _evaluate_state(ctx: _SearchContext, state: _SearchState, *, latest_t: time)
     start_dt, _, horizon_dates, safe_tz, zone = ctx.bounds
     runs, _, _, _, _, buffer_minutes, spread_days, max_chunk_minutes = ctx.sched
     windows = _normalize_windows(_build_windows_for_state(ctx, state, latest_t=latest_t))
-    active_indices = [i for i, k in enumerate(ctx.task_keys) if k not in state.postponed_keys]
-    last_window_date = max(w.end.astimezone(zone).date() for w in windows) if windows else horizon_dates[-1]
+    # A postponed task stays in the plan with the deadline apply would give it, so the predicted
+    # odds are exactly what a rehearsal run reports after the edit is applied.
+    new_due = horizon_dates[-1] + timedelta(days=1)
+    postponed_idx = {i for i, k in enumerate(ctx.task_keys) if k in state.postponed_keys}
+    active_indices = range(len(ctx.task_keys))
     chunk_cap = _compute_chunk_cap(windows, max_chunk_minutes)
     outcomes, unmet_counts, miss_counts, break_day_counts, success_count = [], [], {k: 0 for k in ctx.task_keys}, {}, 0
+    unplaced_counts: Dict[Any, int] = {}
 
     for run_idx in range(runs):
-        run_tasks = [dict(ctx.precomputed_runs[run_idx][i]) for i in active_indices]
-        chunk_tasks, sim_deps, sim_id_meta, expected_parts = _expand_run_tasks_into_chunks(run_tasks, dependencies=ctx.dependencies, chunk_cap=chunk_cap)
-        raw_alloc = allocate_task_slots(chunk_tasks, windows, buffer_minutes=buffer_minutes, dependencies=sim_deps, tz_name=safe_tz, now=start_dt, spread_days=spread_days)
-        _, scheduled_by_key = _remap_allocation_to_real_tasks(raw_alloc, sim_id_meta, run_tasks)
-        missed_keys, first_break = _evaluate_run_misses(run_tasks, scheduled_by_key, expected_parts, zone=zone, now_local_date=horizon_dates[0], last_window_local_date=last_window_date)
+        run_tasks = [postponed_task_copy(t, new_due, zone) if i in postponed_idx else dict(t) for i, t in enumerate(ctx.precomputed_runs[run_idx])]
+        _, missed_keys, first_break, unplaced_later = simulate_one_run(
+            run_tasks, windows, dependencies=ctx.dependencies, existing=ctx.fixed_existing, chunk_cap=chunk_cap,
+            buffer_minutes=buffer_minutes, safe_tz=safe_tz, now_utc=start_dt, spread_days=spread_days, zone=zone,
+            now_local_date=horizon_dates[0], horizon_end_date=horizon_dates[-1])
+        for uk in unplaced_later:
+            unplaced_counts[uk] = unplaced_counts.get(uk, 0) + 1
         outcomes.append(not missed_keys)
-        # Plateau objective: per-run deadline misses among tasks that are not postponed.
+        # Plateau objective: per-run deadline misses among tasks due this week.
         unmet_counts.append(len(missed_keys))
         if not missed_keys:
             success_count += 1
@@ -239,13 +262,10 @@ def _evaluate_state(ctx: _SearchContext, state: _SearchState, *, latest_t: time)
         "most_likely_break_day": most_likely_break.isoformat() if most_likely_break else None,
         "break_day_probabilities": {d.isoformat(): round(break_day_counts.get(d, 0) / float(runs), 6) for d in sorted(day_keys)},
         "miss_by_key": {ctx.task_keys[i]: round(miss_counts.get(ctx.task_keys[i], 0) / float(runs), 6) for i in active_indices},
-        "per_task_miss_probability": [{
-            "task_id": ctx.tasks[i].get("id"), "task_key": ctx.task_keys[i], "title": ctx.tasks[i].get("title") or "Untitled task",
-            "domain": str(ctx.tasks[i].get("domain") or "general").lower().strip(), "priority": str(ctx.tasks[i].get("priority") or "medium").lower().strip(),
-            "duration_minutes": _task_base_minutes(ctx.tasks[i]), "due_date": str(ctx.tasks[i].get("due_date")) if ctx.tasks[i].get("due_date") else None,
-            "due_at": str(ctx.tasks[i].get("due_at")) if ctx.tasks[i].get("due_at") else None, "has_deadline": _raw_due(dict(ctx.tasks[i])) is not None,
-            "miss_probability": round(miss_counts.get(ctx.task_keys[i], 0) / float(runs), 6),
-        } for i in active_indices] if not state.edits else [],
+        "per_task_miss_probability": [
+            _per_task_entry(ctx.tasks[i], ctx.task_keys[i], miss_counts.get(ctx.task_keys[i], 0), unplaced_counts.get(ctx.task_keys[i], 0),
+                            runs, zone=zone, horizon_end_date=horizon_dates[-1])
+            for i in active_indices] if not state.edits else [],
     }
 
 
@@ -584,18 +604,25 @@ def search_rehearsal_options(
     overrun_distributions: Optional[Mapping[str, OverrunSpec]] = None, calibration_source: Optional[str] = None,
     spread_days: bool = False, horizon_days: int = 7, max_chunk_minutes: int = DEFAULT_MAX_CHUNK_MINUTES,
     max_edits: int = MAX_EDIT_DEPTH, max_total_sim_runs: int = DEFAULT_MAX_TOTAL_SIM_RUNS,
-    max_wall_seconds: float = DEFAULT_MAX_WALL_SECONDS,
+    max_wall_seconds: float = DEFAULT_MAX_WALL_SECONDS, fixed_slots: Optional[Mapping[int, Mapping[str, Any]]] = None,
 ) -> Dict[str, Any]:
-    """Pure greedy search for the fewest edits (<=3) that improve deadline odds under CRN."""
+    """Pure greedy search for the fewest edits (<=3) that improve deadline odds under CRN.
+
+    ``fixed_slots`` (task id -> scheduled_start/scheduled_end) are fixed tasks outside the search: their
+    slots order dependents, and a prerequisite of a fixed task slotted by the postpone date is never postponed.
+    """
     if runs < 1 or runs > MAX_REHEARSAL_RUNS:
         raise ValueError(f"runs must be between 1 and {MAX_REHEARSAL_RUNS}")
     started_at, norm_constraints = py_time.monotonic(), normalize_constraints(constraints)
     safe_tz = resolve_timezone_name(tz_name)
     zone = resolve_zone(safe_tz)
     now_utc = _ensure_utc(now) if now is not None else datetime.now(timezone.utc)
-    h_days = max(1, int(horizon_days))
-    horizon_dates = tuple(now_utc.astimezone(zone).date() + timedelta(days=i) for i in range(h_days))
-    start_dt, end_dt = now_utc, now_utc + timedelta(days=h_days)
+    horizon_dates, end_dt = rehearsal_horizon(now_utc, zone, horizon_days)
+    start_dt = now_utc
+    postpone_deadline = normalize_task_deadline(horizon_dates[-1] + timedelta(days=1), zone=zone)
+    blocking_fixed = frozenset(
+        int(fid) for fid, slot in (fixed_slots or {}).items() if _ensure_utc(slot["scheduled_start"]) <= postpone_deadline
+    )
     w_start_t, w_end_t = _parse_time_str(work_start_time), _parse_time_str(work_end_time)
     base_work_days = frozenset(7 if int(d) == 0 else int(d) for d in (work_days or [1, 2, 3, 4, 5]))
     baseline_windows = tuple(_normalize_windows(free_windows)) if free_windows is not None else tuple(get_available_windows(
@@ -609,11 +636,12 @@ def search_rehearsal_options(
     task_keys = tuple(t.get("id") if t.get("id") is not None else _task_crn_key(t, idx) for idx, t in enumerate(task_tuple))
     ctx = _SearchContext(
         tasks=task_tuple, task_keys=task_keys, task_by_key={k: t for k, t in zip(task_keys, task_tuple)},
-        dependents_by_key=_extract_dependents_map(task_tuple, task_keys, dependencies), dependencies=dependencies,
+        dependents_by_key=_extract_dependents_map(task_tuple, task_keys, dependencies, blocking_fixed), dependencies=dependencies,
         precomputed_runs=tuple(tuple(_build_single_run_tasks(task_tuple, priors, seed, r)) for r in range(runs)),
         baseline_windows=baseline_windows, baseline_window_dates=frozenset(w.start.astimezone(zone).date() for w in baseline_windows),
         busy_blocks=busy_blocks, bounds=(start_dt, end_dt, horizon_dates, safe_tz, zone),
         sched=(runs, w_start_t, w_end_t, base_work_days, work_days is not None, buffer_minutes, spread_days, max_chunk_minutes),
+        fixed_existing=referenced_fixed_slots(fixed_slots, dependencies),
     )
 
     initial_state = _SearchState(frozenset(), frozenset(), frozenset(), ())

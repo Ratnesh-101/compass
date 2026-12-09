@@ -8,7 +8,7 @@ actual task outcomes using ``task_events`` completion timestamps.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from backend.services.cognitive_conflicts import _ensure_utc
@@ -107,6 +107,17 @@ def _build_per_task_entry(
     return entry
 
 
+def _horizon_end_date(raw_dates: Any) -> Optional[date]:
+    """Last date of a stored forecast horizon (ISO strings or dates); None when absent or unparseable."""
+    parsed: List[date] = []
+    for d in raw_dates or []:
+        try:
+            parsed.append(d if isinstance(d, date) else date.fromisoformat(str(d)[:10]))
+        except ValueError:
+            continue
+    return max(parsed) if parsed else None
+
+
 def score_rehearsal_forecast(
     forecast: Mapping[str, Any],
     *,
@@ -116,16 +127,18 @@ def score_rehearsal_forecast(
 ) -> Optional[Dict[str, Any]]:
     """Score one stored rehearsal forecast against current task state and ``task_events``.
 
-    Returns ``None`` if at least one non-deleted, non-moved task in the forecast still
-    has a deadline in the future relative to ``now``. Otherwise returns the resolved
-    ``outcome`` dictionary:
+    Returns ``None`` if at least one non-deleted, non-moved task due inside the forecast's
+    horizon still has a deadline in the future relative to ``now``. Otherwise returns the
+    resolved ``outcome`` dictionary:
       - done before its deadline => ``met`` (``actual_missed = 0``)
       - overdue or done late     => ``missed`` (``actual_missed = 1``)
       - deleted or deadline moved after the forecast (or no deadline) => ``excluded``
+      - due after the last horizon date (never forecast to miss) => ``excluded`` (``beyond_horizon``)
     """
     now_utc = _parse_utc(now) or datetime.now(timezone.utc)
     zone = resolve_zone(forecast.get("timezone"))
     predictions = parse_json_value(forecast.get("per_task_predictions"), [])
+    horizon_end = _horizon_end_date(forecast.get("horizon_dates"))
 
     task_results: List[Dict[str, Any]] = []
     for pred in predictions:
@@ -156,6 +169,10 @@ def score_rehearsal_forecast(
         current_due_dt = normalize_task_deadline(_raw_due(dict(task)), zone=zone)
         if current_due_dt is None or abs((current_due_dt - forecast_due_dt).total_seconds()) > 1.0:
             task_results.append(_build_per_task_entry(tid, raw_due, miss_prob, "excluded", reason="deadline_moved"))
+            continue
+
+        if horizon_end is not None and forecast_due_dt.astimezone(zone).date() > horizon_end:
+            task_results.append(_build_per_task_entry(tid, raw_due, miss_prob, "excluded", reason="beyond_horizon"))
             continue
 
         if now_utc < forecast_due_dt:
