@@ -278,3 +278,24 @@ async def test_director_llm_respects_flag_missing_key_and_budget_cap(monkeypatch
         assert r_capped.llm_used is False
         assert r_capped.unparsed_fragments == ["keep energy for Friday"]
         assert mock_cap.call_count == MAX_DAILY_GUEST_MODEL_CALLS + 1
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("I have football practice in the evenings from 8", "20:00"),
+    ("please keep me off the clock past eight at night", "20:00"),
+    ("busy after 7:30pm with class", "19:30"),
+])
+def test_evening_commitments_parse_without_the_model(text, expected):
+    result = parse_rules(text, [])
+    assert result.constraints.latest_end_time == expected
+    assert result.unparsed_fragments == []
+
+
+@pytest.mark.parametrize("text", [
+    "I can study in the evenings from 8",
+    "I'm free after 8 in the evening",
+    "I have class from 9am",
+    "I have a lab from 2",
+])
+def test_availability_or_daytime_wording_never_cuts_the_day_short(text):
+    assert parse_rules(text, []).constraints.latest_end_time == "22:00"

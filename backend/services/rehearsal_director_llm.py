@@ -2,7 +2,7 @@
 Compass — Optional Bounded LLM Fallback for Week Rehearsal Director.
 
 Invoked ONLY for rule fragments the deterministic parser could not handle.
-Uses the router client/model settings and usage/budget accounting, validates
+Uses the shared client with SKILL_MODEL (the router model's slow tail hit the timeout in production) and usage/budget accounting, validates
 output strictly with Pydantic, restricts task IDs to the caller's tasks, treats
 task titles as untrusted data, and enforces tightening-only constraint merges.
 """
@@ -124,7 +124,7 @@ async def parse_rules_with_director(
     is_guest: bool = False,
     is_admin: bool = False,
 ) -> "RuleParseResult":
-    """Parse rules deterministically first, then use the router model ONLY for unparsed fragments."""
+    """Parse rules deterministically first, then use the skill model ONLY for unparsed fragments."""
     from backend.services.rehearsal_director import _extract_caller_tasks, parse_rules
 
     det = parse_rules(text, tasks, base_constraints=base_constraints)
@@ -140,7 +140,6 @@ async def parse_rules_with_director(
 
     import backend.router as router_mod
     from backend.services.budgets import MAX_DAILY_GUEST_MODEL_CALLS, MAX_DAILY_USER_MODEL_CALLS
-    from backend.services.chat_fastpath import apply_router_extra_body
     from backend.services.rate_limiter import check_identity_daily_cap
     from backend.services.task_intake_llm import llm_available
     from backend.services.usage import record_usage
@@ -188,7 +187,7 @@ async def parse_rules_with_director(
         },
     }
     call_kwargs: Dict[str, Any] = {
-        "model": settings.ROUTER_MODEL,
+        "model": settings.SKILL_MODEL,
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_payload},
@@ -196,11 +195,9 @@ async def parse_rules_with_director(
         "tools": [tool],
         "tool_choice": {"type": "function", "function": {"name": _TOOL_NAME}},
         "temperature": 0,
-        "max_tokens": 512,
+        "max_tokens": 1024,
         "stream": False,
     }
-    apply_router_extra_body(call_kwargs, settings)
-
     try:
         try:
             bounded_client = client.with_options(timeout=LLM_PARSE_TIMEOUT_SECONDS, max_retries=0)
@@ -217,7 +214,7 @@ async def parse_rules_with_director(
         usage = getattr(response, "usage", None)
         p_tok = usage.prompt_tokens if usage else max(len(user_payload.split()) * 2, 64)
         c_tok = usage.completion_tokens if usage else 40
-        record_usage(settings.ROUTER_MODEL, p_tok, c_tok, skill="rehearsal_director", duration_ms=dur_ms)
+        record_usage(settings.SKILL_MODEL, p_tok, c_tok, skill="rehearsal_director", duration_ms=dur_ms)
 
         msg = response.choices[0].message
         tool_calls = getattr(msg, "tool_calls", None)

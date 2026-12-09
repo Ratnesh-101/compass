@@ -22,7 +22,7 @@ flowchart LR
   Win --> Sim
 
   Router -->|POST /options rules_text| Dir["rehearsal_director.py (deterministic parser)"]
-  Dir -->|unparsed fragments only| DirLLM["rehearsal_director_llm.py (ROUTER_MODEL, REHEARSAL_LLM_ENABLED)"]
+  Dir -->|unparsed fragments only| DirLLM["rehearsal_director_llm.py (SKILL_MODEL, REHEARSAL_LLM_ENABLED)"]
   Dir --> Search["rehearsal_search.py (greedy search <= 3 edits)"]
   DirLLM --> Search
   Search --> Sim
