@@ -23,6 +23,7 @@ export default function RehearsalOptionsPanel({
   onSelectQuestionCandidate,
   onDismissQuestion,
   onRequestApply,
+  hoursProposalProps = {},
 }) {
   const panelState = useMemo(
     () => getOptionsPanelState({ loading, error, optionsData }),
@@ -113,6 +114,7 @@ export default function RehearsalOptionsPanel({
           onSelectCandidate={onSelectQuestionCandidate}
           onDismissQuestion={onDismissQuestion}
           loading={loading}
+          {...hoursProposalProps}
         />
 
         <div className="rehearsal-constraints-grid">
@@ -289,7 +291,7 @@ export default function RehearsalOptionsPanel({
                   {card.editCount} {card.editCount === 1 ? 'edit' : 'edits'}
                 </span>
                 <span className="mono" style={{ fontSize: '12.5px', fontWeight: '600', color: 'var(--guide-green-text)' }}>
-                  {card.liftText} lift
+                  {card.liftText} better odds
                 </span>
               </div>
 
@@ -304,8 +306,8 @@ export default function RehearsalOptionsPanel({
 
               <div className="helper-text" style={{ fontSize: '12px' }}>
                 {card.breakSummary.hasBreak
-                  ? `Remaining break day: ${card.breakSummary.dayLabel} (${card.breakSummary.probText})`
-                  : 'All 7 days clear in simulated runs'}
+                  ? `Still riskiest: ${card.breakSummary.dayLabel} (${card.breakSummary.probText} of simulated weeks)`
+                  : 'No missed deadlines in the simulated weeks'}
               </div>
 
               <ul style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '5px' }}>

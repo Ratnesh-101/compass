@@ -1,5 +1,6 @@
 import React from 'react'
 import { X, HelpCircle, Info } from 'lucide-react'
+import RehearsalHoursProposal from './RehearsalHoursProposal'
 
 export default function RehearsalRulesBar({
   rulesText,
@@ -13,6 +14,11 @@ export default function RehearsalRulesBar({
   onSelectCandidate,
   onDismissQuestion,
   loading = false,
+  hoursProposal = null,
+  onConfirmHoursProposal,
+  onDismissHoursProposal,
+  hoursSaving = false,
+  hoursError = null,
 }) {
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -37,7 +43,7 @@ export default function RehearsalRulesBar({
             value={rulesText}
             onChange={(e) => onChangeRulesText?.(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="e.g. nothing after 10 pm, no weekends, don't move the essay"
+            placeholder="e.g. nothing after 10 pm, no weekends, don't move the essay, I study 8pm to 11pm"
             maxLength={1000}
             className="rehearsal-rules-input"
             aria-describedby="rehearsal-rules-hint"
@@ -54,7 +60,7 @@ export default function RehearsalRulesBar({
           </button>
         </div>
         <span id="rehearsal-rules-hint" className="helper-text" style={{ fontSize: '12px' }}>
-          Plain language rules are converted into checkable chips before searching.
+          Rules limit when fixes may add work. To say when you study, write it ("I study 8pm to 11pm and weekends") or edit Your study hours.
         </span>
       </div>
 
@@ -92,9 +98,20 @@ export default function RehearsalRulesBar({
           }}
         >
           <Info size={15} strokeWidth={1.8} aria-hidden="true" />
-          <span>Could not parse: {unparsedFragments.join(', ')}</span>
+          <span>
+            Not understood, so nothing changed for: {unparsedFragments.map((f) => `"${f}"`).join(', ')}. Try e.g. "nothing after 9pm",
+            "no weekends", "don't move the essay" or "I study 8pm to 11pm".
+          </span>
         </div>
       )}
+
+      <RehearsalHoursProposal
+        proposal={hoursProposal}
+        onConfirm={onConfirmHoursProposal}
+        onDismiss={onDismissHoursProposal}
+        saving={hoursSaving}
+        error={hoursError}
+      />
 
       {question && (
         <div role="status" aria-live="polite" className="rehearsal-question-box">

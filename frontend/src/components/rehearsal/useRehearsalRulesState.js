@@ -19,6 +19,7 @@ export function useRehearsalRulesState() {
   const [question, setQuestion] = useState(null)
   const [questionCandidates, setQuestionCandidates] = useState([])
   const [questionFragment, setQuestionFragment] = useState(null)
+  const [hoursProposal, setHoursProposal] = useState(null)
 
   const resetOptions = useCallback(() => {
     setOptionsData(null)
@@ -32,6 +33,7 @@ export function useRehearsalRulesState() {
     setQuestion(null)
     setQuestionCandidates([])
     setQuestionFragment(null)
+    setHoursProposal(null)
   }, [])
 
   const applyServerOptionsResult = useCallback((result) => {
@@ -45,6 +47,7 @@ export function useRehearsalRulesState() {
     setQuestion(result?.question || null)
     setQuestionCandidates(Array.isArray(result?.question_candidates) ? result.question_candidates : [])
     setQuestionFragment(result?.question_fragment || null)
+    setHoursProposal(result?.hours_proposal || null)
   }, [])
 
   const handleChangeConstraints = useCallback((next) => {
@@ -84,6 +87,15 @@ export function useRehearsalRulesState() {
     setOptionsStale(true)
   }, [questionFragment])
 
+  // Confirmed or declined: either way the sentence is handled, so remove it from the rules text.
+  const dismissHoursProposal = useCallback(() => {
+    const fragments = String(hoursProposal?.fragment || '').split('; ').filter(Boolean)
+    if (fragments.length > 0) {
+      setRulesText((prev) => fragments.reduce((txt, fragment) => stripChipFragmentFromRulesText(txt, { fragment }), prev))
+    }
+    setHoursProposal(null)
+  }, [hoursProposal])
+
   const handleDismissQuestion = useCallback(() => {
     if (questionFragment) {
       setRulesText((prev) => stripChipFragmentFromRulesText(prev, { fragment: questionFragment }))
@@ -106,6 +118,8 @@ export function useRehearsalRulesState() {
     unparsedFragments,
     question,
     questionCandidates,
+    hoursProposal,
+    dismissHoursProposal,
     resetOptions,
     resetParsedRules,
     applyServerOptionsResult,

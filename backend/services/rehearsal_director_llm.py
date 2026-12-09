@@ -112,6 +112,7 @@ def _tighten_constraints(
         question_candidates=list(det.question_candidates),
         question_fragment=det.question_fragment,
         llm_used=True,
+        hours_proposal=det.hours_proposal,
     )
 
 

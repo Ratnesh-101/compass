@@ -470,4 +470,5 @@ async def search_rehearsal_options_endpoint(
         "question": parsed_rules.question,
         "question_candidates": parsed_rules.question_candidates,
         "question_fragment": parsed_rules.question_fragment,
+        "hours_proposal": parsed_rules.hours_proposal,
     }

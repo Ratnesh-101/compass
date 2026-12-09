@@ -1,5 +1,6 @@
 import React from 'react'
 import { AlertTriangle, CheckCircle2 } from 'lucide-react'
+import { REHEARSAL_ASSUMPTIONS_TEXT, oddsCaveat } from '../../utils/rehearsal'
 
 export default function RehearsalSummaryCards({ data, odds, breakSummary }) {
   return (
@@ -40,12 +41,16 @@ export default function RehearsalSummaryCards({ data, odds, breakSummary }) {
           {odds.text}
         </div>
         <p className="helper-text">
-          90% Wilson interval across {data.runs} runs ({data.considered_tasks} task{data.considered_tasks === 1 ? '' : 's'}, {data.timezone}).
+          Likely range across {data.runs} simulated weeks ({data.considered_tasks} task{data.considered_tasks === 1 ? '' : 's'}, {data.timezone}).
+          {oddsCaveat(odds) ? ` ${oddsCaveat(odds)}` : ''}
+        </p>
+        <p className="helper-text" data-testid="rehearsal-assumptions" style={{ fontSize: '12px' }}>
+          {REHEARSAL_ASSUMPTIONS_TEXT}
         </p>
       </section>
 
       <section
-        aria-label="Most likely break day"
+        aria-label="Riskiest day"
         style={{
           background: breakSummary.hasBreak ? 'var(--danger-bg)' : 'var(--bg-card)',
           border: breakSummary.hasBreak ? '2px solid var(--danger-text)' : '1px solid var(--border)',
@@ -69,7 +74,7 @@ export default function RehearsalSummaryCards({ data, odds, breakSummary }) {
               color: breakSummary.hasBreak ? 'var(--danger-text)' : 'var(--text-muted)',
             }}
           >
-            Break day outlook
+            Riskiest day
           </h2>
           <span
             style={{
@@ -98,8 +103,8 @@ export default function RehearsalSummaryCards({ data, odds, breakSummary }) {
         </div>
         <p className="helper-text" style={{ color: breakSummary.hasBreak ? 'var(--danger-text)' : 'var(--text-muted)' }}>
           {breakSummary.hasBreak
-            ? `${breakSummary.probText} of simulated weeks hit their first missed deadline here.`
-            : 'No simulated run hit a deadline miss in the next 7 days.'}
+            ? `${breakSummary.probText} of simulated weeks had their first missed deadline on this day. A warning, not a prediction.`
+            : 'None of the simulated weeks missed a deadline in the next 7 days. A real week can still go differently.'}
         </p>
       </section>
     </div>
