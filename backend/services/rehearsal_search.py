@@ -7,6 +7,7 @@ using Common Random Numbers (same seed) over the existing deterministic simulato
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import math
 import time as py_time
@@ -21,6 +22,7 @@ from backend.services.rehearsal_sim import (
     _resolve_calibration_source, _task_base_minutes, _task_crn_key, referenced_fixed_slots, rehearsal_horizon,
     simulate_one_run, wilson_interval_90,
 )
+from backend.services.rehearsal_fastsim import FastRunner
 from backend.services.scheduler import (
     TimeWindow, _parse_time_str, _raw_due, get_available_windows, merge_overlapping_intervals, normalize_task_deadline,
 )
@@ -157,6 +159,7 @@ class _SearchContext:
     bounds: Tuple[datetime, datetime, Tuple[date, ...], str, Any]
     sched: Tuple[int, time, time, FrozenSet[int], bool, int, bool, int]
     fixed_existing: Mapping[int, Mapping[str, Any]]
+    fast: Optional[FastRunner] = None
 
 
 def postponed_task_copy(task: Mapping[str, Any], new_due: date, zone: Any) -> Dict[str, Any]:
@@ -233,12 +236,19 @@ def _evaluate_state(ctx: _SearchContext, state: _SearchState, *, latest_t: time)
     outcomes, unmet_counts, miss_counts, break_day_counts, success_count = [], [], {k: 0 for k in ctx.task_keys}, {}, 0
     unplaced_counts: Dict[Any, int] = {}
 
+    fast_inputs = ctx.fast.state_inputs(
+        [postponed_task_copy(t, new_due, zone) if i in postponed_idx else t for i, t in enumerate(ctx.tasks)], windows,
+    ) if ctx.fast is not None else None
     for run_idx in range(runs):
-        run_tasks = [postponed_task_copy(t, new_due, zone) if i in postponed_idx else dict(t) for i, t in enumerate(ctx.precomputed_runs[run_idx])]
-        _, missed_keys, first_break, unplaced_later = simulate_one_run(
-            run_tasks, windows, dependencies=ctx.dependencies, existing=ctx.fixed_existing, chunk_cap=chunk_cap,
-            buffer_minutes=buffer_minutes, safe_tz=safe_tz, now_utc=start_dt, spread_days=spread_days, zone=zone,
-            now_local_date=horizon_dates[0], horizon_end_date=horizon_dates[-1])
+        if fast_inputs is not None:
+            # Same placement rules on integers, chunk structure reused across states: identical outcomes, much faster.
+            missed_keys, first_break, unplaced_later = ctx.fast.outcome(run_idx, chunk_cap=chunk_cap, **fast_inputs)
+        else:
+            run_tasks = [postponed_task_copy(t, new_due, zone) if i in postponed_idx else dict(t) for i, t in enumerate(ctx.precomputed_runs[run_idx])]
+            _, missed_keys, first_break, unplaced_later = simulate_one_run(
+                run_tasks, windows, dependencies=ctx.dependencies, existing=ctx.fixed_existing, chunk_cap=chunk_cap,
+                buffer_minutes=buffer_minutes, safe_tz=safe_tz, now_utc=start_dt, spread_days=spread_days, zone=zone,
+                now_local_date=horizon_dates[0], horizon_end_date=horizon_dates[-1])
         for uk in unplaced_later:
             unplaced_counts[uk] = unplaced_counts.get(uk, 0) + 1
         outcomes.append(not missed_keys)
@@ -605,6 +615,7 @@ def search_rehearsal_options(
     spread_days: bool = False, horizon_days: int = 7, max_chunk_minutes: int = DEFAULT_MAX_CHUNK_MINUTES,
     max_edits: int = MAX_EDIT_DEPTH, max_total_sim_runs: int = DEFAULT_MAX_TOTAL_SIM_RUNS,
     max_wall_seconds: float = DEFAULT_MAX_WALL_SECONDS, fixed_slots: Optional[Mapping[int, Mapping[str, Any]]] = None,
+    use_fast_path: bool = True,
 ) -> Dict[str, Any]:
     """Pure greedy search for the fewest edits (<=3) that improve deadline odds under CRN.
 
@@ -643,6 +654,10 @@ def search_rehearsal_options(
         sched=(runs, w_start_t, w_end_t, base_work_days, work_days is not None, buffer_minutes, spread_days, max_chunk_minutes),
         fixed_existing=referenced_fixed_slots(fixed_slots, dependencies),
     )
+    if use_fast_path and FastRunner.supports(task_tuple, spread_days):
+        ctx = dataclasses.replace(ctx, fast=FastRunner(
+            ctx.precomputed_runs, dependencies=dependencies, existing=ctx.fixed_existing, buffer_minutes=buffer_minutes,
+            now_utc=start_dt, zone=zone, now_local_date=horizon_dates[0], horizon_end_date=horizon_dates[-1]))
 
     initial_state = _SearchState(frozenset(), frozenset(), frozenset(), ())
     baseline_eval = _evaluate_state(ctx, initial_state, latest_t=parse_hhmm(norm_constraints.latest_end_time))
