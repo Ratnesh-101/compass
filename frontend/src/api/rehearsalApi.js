@@ -150,6 +150,8 @@ export async function fetchRehearsalHistory({ limit = 20 } = {}) {
 }
 
 export async function loadRehearsalSampleWeek() {
+  // Often the first thing a new visitor clicks: make sure the guest session exists.
+  await ensureGuestSession()
   const tz = getUserTimeZone()
   const params = new URLSearchParams({ tz })
   const res = await fetchWithGuestRetry(`${API_BASE}/api/rehearsal/sample?${params.toString()}`, {

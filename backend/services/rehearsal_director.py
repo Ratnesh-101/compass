@@ -182,6 +182,34 @@ def _parse_clock_match(hour_s: str, min_s: Optional[str], ampm_s: Optional[str])
     return f"{parsed.hour:02d}:{parsed.minute:02d}"
 
 
+# "I have practice in the evenings from 8", "keep me off the clock past eight at night": an evening commitment
+# described in passing. Needs an evening word (or pm), an unavailability cue and no availability wording.
+_NUMBER_WORDS = {w: i for i, w in enumerate(
+    ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven"), start=1)}
+_EVENING_FROM_RE = re.compile(
+    r"\b(?:from|after|past)\s+(\d{1,2}|" + "|".join(_NUMBER_WORDS) + r")(?::(\d{2}))?(?:(?=[ap]\.?m\b)|\b)\s*([ap]\.?m\b\.?)?",
+    re.IGNORECASE,
+)
+_UNAVAILABLE_RE = re.compile(
+    r"\b(?:i\s+have|i'?ve\s+got|busy|off|practice|training|class|can'?t|cannot|not\s+(?:free|available|working)|"
+    r"no\s+(?:work|study|studying|coding)|nothing)\b",
+    re.IGNORECASE,
+)
+_AVAILABLE_RE = re.compile(r"\b(?:i\s+can\s+(?:work|study|code)|i'?m\s+free|(?<!not )(?:free|available)\s+(?:from|after))", re.IGNORECASE)
+
+
+def _evening_commitment_end(fragment: str) -> Optional[str]:
+    match = _EVENING_FROM_RE.search(fragment)
+    if not match or not _UNAVAILABLE_RE.search(fragment) or _AVAILABLE_RE.search(fragment):
+        return None
+    ampm = (match.group(3) or "").replace(".", "").lower()
+    if ampm == "am" or not (ampm == "pm" or re.search(r"\b(?:evenings?|nights?|tonight)\b", fragment, re.IGNORECASE)):
+        return None
+    hour = match.group(1).lower()
+    hhmm = _parse_clock_match(str(_NUMBER_WORDS.get(hour, hour)), match.group(2), "pm")
+    return hhmm if hhmm is not None and hhmm >= "17:00" else None
+
+
 def _extract_protect_target(fragment: str) -> Optional[str]:
     for pat in (_PROTECT_VERB_RE, _KEEP_VERB_RE, _LEAVE_ALONE_RE):
         m = pat.match(fragment.strip())
@@ -301,6 +329,12 @@ def parse_rules(
                 latest_end = min(latest_end, hhmm)
                 _add_chip(_make_chip("latest_end_time", f"Nothing after {hhmm}", hhmm, fragment=frag))
                 continue
+
+        evening_end = _evening_commitment_end(frag)
+        if evening_end is not None:
+            latest_end = min(latest_end, evening_end)
+            _add_chip(_make_chip("latest_end_time", f"Nothing after {evening_end}", evening_end, fragment=frag))
+            continue
 
         if _NO_WEEKENDS_RE.match(frag):
             allow_weekends = False
