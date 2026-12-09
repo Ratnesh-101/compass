@@ -9,6 +9,7 @@ inter-task buffers, and deadline satisfaction.
 from __future__ import annotations
 
 import heapq
+from functools import lru_cache
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -210,6 +211,22 @@ def _id_sort_key(tid: Any) -> Tuple[int, Any]:
 
 def normalize_task_deadline(due: Any, zone: Any = None) -> Optional[datetime]:
     """Robustly parse task deadline to UTC datetime (date-only treated as end of day 23:59:59)."""
+    if due is None or due == "":
+        return None
+    if isinstance(due, datetime):
+        return _ensure_utc(due)
+    if isinstance(due, (str, date)):
+        # Pure function of (value, zone): memoised, because simulations parse the same deadlines millions of times.
+        return _normalize_deadline_cached(due, zone)
+    return _normalize_task_deadline_uncached(due, zone)
+
+
+@lru_cache(maxsize=4096)
+def _normalize_deadline_cached(due: Any, zone: Any) -> Optional[datetime]:
+    return _normalize_task_deadline_uncached(due, zone)
+
+
+def _normalize_task_deadline_uncached(due: Any, zone: Any = None) -> Optional[datetime]:
     if due is None or due == "":
         return None
     if isinstance(due, datetime):
