@@ -314,7 +314,7 @@ async def skip_migration(response: Response):
 # ---------------------------------------------------------------------------
 @router.delete("/api/guest/data")
 async def delete_guest_data_endpoint(request: Request, response: Response):
-    """Permanently delete all guest conversations and memories associated with the verified guest token."""
+    """Permanently delete all data owned by the verified guest token (conversations, memories, tasks, ...)."""
     ident = _get_current_identity(request)
     guest_id = ident.guest_id if ident else None
     if not guest_id:
@@ -330,6 +330,9 @@ async def delete_guest_data_endpoint(request: Request, response: Response):
         from backend.memory.parked import delete_guest_parked_thoughts
         deleted_facts = await clear_all_profile_facts(conn, user_id=guest_id)
         deleted_parked = await delete_guest_parked_thoughts(conn, guest_id)
+        from backend.memory.guest_purge import delete_guest_owned_rows
+        # Only the verified guest token id is used, never a signed-in account id (ident.id).
+        owned = await delete_guest_owned_rows(conn, guest_id)
 
     response.delete_cookie("compass_guest_token")
     return {
@@ -339,5 +342,9 @@ async def delete_guest_data_endpoint(request: Request, response: Response):
         "deleted_rehearsals": result.get("deleted_rehearsals", 0),
         "deleted_facts": deleted_facts,
         "deleted_parked": deleted_parked,
-        "message": "All guest conversations, memories, facts, parked thoughts, and rehearsal forecasts have been permanently deleted.",
+        **owned,
+        "message": (
+            "All guest conversations, memories, facts, parked thoughts, rehearsal forecasts, tasks, "
+            "scheduling preferences, and action history have been permanently deleted."
+        ),
     }
