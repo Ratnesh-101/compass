@@ -76,12 +76,18 @@ export default function App() {
   const [notice, setNotice] = useState(null) // { type: 'success' | 'error' | 'info', text }
   const [serviceBusy, setServiceBusy] = useState(false)
   const [careerAttempt, setCareerAttempt] = useState(0)
+  const [rehearsalAttempt, setRehearsalAttempt] = useState(0)
 
   // careerAttempt forces a fresh import() after a failed chunk load (React.lazy caches rejections)
   const CareerCopilot = useMemo(
     () => React.lazy(() => import('./components/CareerCopilot')),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [careerAttempt]
+  )
+  const RehearsalView = useMemo(
+    () => React.lazy(() => import('./components/RehearsalView')),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rehearsalAttempt]
   )
 
   const [theme, setTheme] = useState(() => {
@@ -734,6 +740,8 @@ export default function App() {
                 ? 'Compass Assistant'
                 : activeTab === 'calendar'
                 ? 'Schedule'
+                : activeTab === 'rehearsal'
+                ? 'Rehearsal'
                 : (activeTab === 'career' || activeTab === 'radar')
                 ? 'Career Copilot'
                 : activeTab === 'terms'
@@ -875,6 +883,31 @@ export default function App() {
               <CareerCopilot
                 isDarkMode={theme === 'dark'}
                 onToggleDarkMode={toggleTheme}
+              />
+            </React.Suspense>
+          </TabErrorBoundary>
+        ) : activeTab === 'rehearsal' ? (
+          <TabErrorBoundary resetKey={activeTab} onRetry={() => setRehearsalAttempt((n) => n + 1)}>
+            <React.Suspense fallback={<TabSkeleton variant="rehearsal" />}>
+              <RehearsalView
+                isDarkMode={theme === 'dark'}
+                onToggleDarkMode={toggleTheme}
+                onNavigateToTimeline={() => navigateTo('timeline', 'all')}
+                isDemoActive={isDemoActive}
+                resettingDemo={resettingDemo}
+                onResetDemo={handleResetDemo}
+                onSampleLoaded={() => {
+                  isDemoActiveRef.current = true
+                  setIsDemoActive(true)
+                  loadTasks(selectedDomainRef.current, true)
+                }}
+                hasOpenTasks={
+                  tasksSettled
+                    ? (allTasks.length > 0 ? allTasks : tasks).some(
+                        (t) => !['done', 'completed', 'cancelled'].includes(String(t?.status || 'open').toLowerCase())
+                      )
+                    : null
+                }
               />
             </React.Suspense>
           </TabErrorBoundary>

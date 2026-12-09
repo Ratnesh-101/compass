@@ -482,11 +482,13 @@ async def record_guest_mint(guest_id: str, client_ip: str, pool: Any = None) -> 
 
 
 async def prune_expired_guests(retention_days: int = 30, pool: Any = None, dry_run: bool = False) -> int:
-    """Purge expired guest sessions, guest mint logs, and orphaned conversations (count only when dry_run)."""
+    """Purge expired guest sessions, guest mint logs, orphaned conversations, and guest rehearsals."""
     try:
         p = pool or await get_pool()
         if p:
             async with p.acquire() as conn:
+                from backend.memory.rehearsals import prune_expired_guest_rehearsals
+                reh_count = await prune_expired_guest_rehearsals(conn, retention_days=retention_days, dry_run=dry_run)
                 if dry_run:
                     interval = str(retention_days)
                     mint_rows = await conn.fetchval(
@@ -501,7 +503,7 @@ async def prune_expired_guests(retention_days: int = 30, pool: Any = None, dry_r
                         """,
                         interval,
                     )
-                    return int(mint_rows or 0) + int(conv_rows or 0)
+                    return int(mint_rows or 0) + int(conv_rows or 0) + reh_count
                 res1 = await conn.execute(
                     "DELETE FROM guest_mint_log WHERE created_at < now() - ($1 || ' days')::interval",
                     str(retention_days),
@@ -516,7 +518,7 @@ async def prune_expired_guests(retention_days: int = 30, pool: Any = None, dry_r
                 )
                 count1 = int(res1.split()[-1]) if res1 and "DELETE" in res1 else 0
                 count2 = int(res2.split()[-1]) if res2 and "DELETE" in res2 else 0
-                return count1 + count2
+                return count1 + count2 + reh_count
     except Exception as e:
         logger.warning(f"Guest session pruning failed: {e}")
     return 0

@@ -8,6 +8,7 @@ export default function DemoDataBanner({ onReset, resetting }) {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
+        flexWrap: 'wrap',
         gap: '12px',
         padding: '10px 16px',
         margin: '0 0 12px 0',
@@ -19,8 +20,8 @@ export default function DemoDataBanner({ onReset, resetting }) {
         boxSizing: 'border-box',
       }}
     >
-      <span>
-        Demo data: you are viewing the Judge Persona sample workspace. Chat uses the same data.
+      <span style={{ minWidth: 0, flex: '1 1 200px' }}>
+        Demo data: you are viewing the sample workspace. Chat and rehearsal use the same data.
       </span>
       <button
         type="button"
@@ -32,7 +33,8 @@ export default function DemoDataBanner({ onReset, resetting }) {
           borderRadius: 'var(--radius-btn, 6px)',
           padding: '4px 12px',
           fontSize: '13px',
-          minHeight: '32px',
+          minHeight: '44px',
+          minWidth: '44px',
           whiteSpace: 'nowrap',
           cursor: resetting ? 'wait' : 'pointer',
         }}

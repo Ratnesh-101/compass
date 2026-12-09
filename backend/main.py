@@ -87,6 +87,7 @@ from backend.routers import (
     specialist_router,
     radar_router,
     career_router,
+    rehearsal_router,
 )
 from backend.routers.career_claims import router as career_claims_router
 from backend.routers.career_profile_import import router as career_profile_import_router
@@ -313,6 +314,7 @@ app.include_router(radar_router)
 app.include_router(career_router)
 app.include_router(career_claims_router)
 app.include_router(career_profile_import_router)
+app.include_router(rehearsal_router)
 
 from backend.services.rate_limiter import enforce_company_intel_guard
 

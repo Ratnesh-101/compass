@@ -1229,7 +1229,8 @@ textarea {
   #calendar-theme-toggle,
   #compass-theme-toggle,
   #northstar-theme-toggle,
-  #career-theme-toggle {
+  #career-theme-toggle,
+  #rehearsal-theme-toggle {
     display: none !important;
   }
 
@@ -2574,6 +2575,64 @@ textarea {
 
 
 
+/* Week Rehearsal 7-day timeline grid */
+.rehearsal-week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.rehearsal-block-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.rehearsal-day-card {
+  transition: opacity 0.22s ease, transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.rehearsal-day-card--unrevealed {
+  opacity: 0.28;
+}
+
+.rehearsal-day-card--active {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.rehearsal-day-card--break-emphasis {
+  box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.22);
+}
+
+:root[data-theme="dark"] .rehearsal-day-card--break-emphasis,
+html.dark .rehearsal-day-card--break-emphasis {
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.26);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rehearsal-day-card {
+    transition: none !important;
+  }
+}
+
+@media (max-width: 1100px) {
+  .rehearsal-week-grid {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .rehearsal-week-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Application Center: 44px minimum touch targets on phones */
 @media (max-width: 767px) {
   .application-center-root button,
@@ -2583,4 +2642,427 @@ textarea {
   .application-center-root button {
     min-width: 44px;
   }
+}
+
+/* Week Rehearsal Week 4: constraint controls & fix option cards */
+.rehearsal-constraints-fieldset {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 12px 14px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--bg-card-soft);
+}
+
+.rehearsal-constraints-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.rehearsal-time-input {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 14px;
+  width: 100%;
+}
+
+.rehearsal-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.rehearsal-checkbox {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.rehearsal-task-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rehearsal-protect-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 12px;
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 13px;
+  cursor: pointer;
+  max-width: 100%;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.rehearsal-protect-btn.is-protected {
+  border-color: var(--amber-text);
+  background: var(--bg-card);
+  font-weight: 600;
+}
+
+.rehearsal-protect-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+
+.rehearsal-protect-tag {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.rehearsal-protect-btn.is-protected .rehearsal-protect-tag {
+  color: var(--amber-text);
+}
+
+.rehearsal-time-input:focus-visible,
+.rehearsal-toggle-label:focus-within,
+.rehearsal-protect-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.rehearsal-options-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 12px;
+}
+
+.rehearsal-option-card {
+  background: var(--bg-card-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rehearsal-option-badge {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: var(--radius-chip);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+}
+
+@media (max-width: 640px) {
+  .rehearsal-constraints-grid,
+  .rehearsal-options-grid {
+    grid-template-columns: 1fr;
+  }
+  .rehearsal-protect-btn {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .rehearsal-protect-title {
+    max-width: none;
+    flex: 1;
+    text-align: left;
+  }
+}
+
+/* Week Rehearsal Week 5: Director rules bar, removable chips, confirm dialog, undo banner */
+.rehearsal-rules-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rehearsal-rules-input {
+  flex: 1 1 200px;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.rehearsal-rules-input:focus-visible,
+.rehearsal-rule-chip-remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.rehearsal-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rehearsal-rule-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  max-width: 100%;
+  padding-left: 12px;
+  padding-right: 2px;
+  border-radius: var(--radius-chip);
+  border: 1px solid var(--amber-text);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.rehearsal-rule-chip-label {
+  line-height: 1.3;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rehearsal-rule-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: var(--radius-chip);
+  cursor: pointer;
+}
+
+.rehearsal-rule-chip-remove:hover {
+  color: var(--text-primary);
+  background: var(--bg-card-soft);
+}
+
+.rehearsal-question-box {
+  padding: 12px 14px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--amber-text);
+  background: var(--bg-card);
+}
+
+.rehearsal-apply-result {
+  padding: 12px 16px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+}
+
+.rehearsal-apply-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.rehearsal-apply-dialog {
+  width: min(540px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 20px 22px;
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.25);
+}
+
+.rehearsal-apply-dialog:focus {
+  outline: none;
+}
+
+/* Week Rehearsal Week 6: Forecast accuracy & calibration tables */
+.rehearsal-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+  background: var(--bg-card);
+}
+
+/* Week Rehearsal Week 7: Page shell, responsive 360px layout, and focus target */
+.rehearsal-page {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--bg-app);
+  padding: 24px;
+}
+
+.rehearsal-page-inner {
+  max-width: 1200px;
+  width: 100%;
+  min-width: 0;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.rehearsal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.rehearsal-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 14px;
+}
+
+.rehearsal-section-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rehearsal-empty-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 32px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rehearsal-error-card {
+  background: var(--danger-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+
+.rehearsal-results-region {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.rehearsal-results-region:focus {
+  outline: none;
+}
+
+.rehearsal-results-region:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: var(--radius-card);
+}
+
+@media (max-width: 767px) {
+  .rehearsal-page {
+    padding: 14px 12px 24px;
+  }
+  .rehearsal-section-card,
+  .rehearsal-empty-card,
+  .rehearsal-error-card {
+    padding: 16px 14px;
+  }
+}
+
+.rehearsal-table-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.rehearsal-accuracy-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  min-width: 480px;
+}
+
+.rehearsal-accuracy-table caption {
+  text-align: left;
+  padding: 10px 14px 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.rehearsal-accuracy-table th,
+.rehearsal-accuracy-table td {
+  padding: 9px 14px;
+  text-align: left;
+  border-top: 1px solid var(--border);
+  color: var(--text-primary);
+  vertical-align: middle;
+}
+
+.rehearsal-accuracy-table thead th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-card-soft);
+}
+
+.rehearsal-accuracy-table tbody th {
+  font-weight: 600;
+}
+
+.rehearsal-accuracy-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: var(--radius-chip);
+  border: 1px solid var(--border);
+  white-space: nowrap;
 }

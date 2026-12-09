@@ -96,26 +96,31 @@ async def record_audit_log(
     previous_state: Optional[Dict[str, Any]] = None,
     new_state: Optional[Dict[str, Any]] = None,
     approved_by: str = "user",
+    conn: Optional[Any] = None,
 ) -> int:
     """Record an agent-executed mutation into agent_audit_log."""
-    async with pool.acquire() as conn:
-        row = await conn.fetchrow(
-            """
-            INSERT INTO agent_audit_log
-                (run_id, tool, args, affected_table, affected_id, previous_state, new_state, approved_by, status)
-            VALUES
-                ($1, $2, $3::jsonb, $4, $5, $6::jsonb, $7::jsonb, $8, 'executed')
-            RETURNING id
-            """,
-            run_id,
-            tool,
-            json.dumps(args, default=str),
-            affected_table,
-            affected_id,
-            json.dumps(previous_state, default=str) if previous_state is not None else None,
-            json.dumps(new_state, default=str) if new_state is not None else None,
-            approved_by,
-        )
+    sql = """
+        INSERT INTO agent_audit_log
+            (run_id, tool, args, affected_table, affected_id, previous_state, new_state, approved_by, status)
+        VALUES
+            ($1, $2, $3::jsonb, $4, $5, $6::jsonb, $7::jsonb, $8, 'executed')
+        RETURNING id
+    """
+    params = (
+        run_id,
+        tool,
+        json.dumps(args, default=str),
+        affected_table,
+        affected_id,
+        json.dumps(previous_state, default=str) if previous_state is not None else None,
+        json.dumps(new_state, default=str) if new_state is not None else None,
+        approved_by,
+    )
+    if conn is not None:
+        row = await conn.fetchrow(sql, *params)
+        return row["id"]
+    async with pool.acquire() as acquired_conn:
+        row = await acquired_conn.fetchrow(sql, *params)
         return row["id"]
 
 
@@ -238,6 +243,13 @@ async def undo_last_agent_action(
 
         audit_id = row["id"]
         tool = row["tool"]
+        if tool == "rehearsal_apply":
+            # Different snapshot shape: only POST /api/rehearsal/undo can restore it. Never mark it reverted here.
+            return {
+                "status": "error",
+                "message": "Your latest change came from Week Rehearsal. Use Undo on the Rehearsal screen.",
+            }
+
         affected_id = row["affected_id"]
         prev_state = json.loads(row["previous_state"]) if row["previous_state"] else None
 

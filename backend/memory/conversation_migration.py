@@ -70,9 +70,13 @@ async def get_guest_migration_overview(
         guest_id, guest_pattern
     ) or 0
 
+    from backend.memory.rehearsals import count_guest_rehearsals
+    total_rehearsals, imported_rehearsals = await count_guest_rehearsals(conn, guest_id, user_id)
+    unimported_rehearsals = max(0, total_rehearsals - imported_rehearsals)
+
     return {
-        "eligible": unimported_convs > 0 or total_mems > 0,
-        "has_guest_data": int(total_convs) > 0 or int(total_mems) > 0,
+        "eligible": unimported_convs > 0 or total_mems > 0 or unimported_rehearsals > 0,
+        "has_guest_data": int(total_convs) > 0 or int(total_mems) > 0 or int(total_rehearsals) > 0,
         "guest_conversations_count": int(unimported_convs),
         "guest_id": guest_id,
         "user_id": user_id,
@@ -81,6 +85,8 @@ async def get_guest_migration_overview(
         "already_imported_count": int(already_imported),
         "total_memories": int(total_mems),
         "unimported_memories": int(total_mems),
+        "total_rehearsals": int(total_rehearsals),
+        "unimported_rehearsals": int(unimported_rehearsals),
     }
 
 
@@ -321,7 +327,11 @@ async def delete_guest_data(
         guest_id, guest_alt
     ) or 0
 
+    from backend.memory.rehearsals import delete_guest_rehearsals
+    deleted_rehearsals = await delete_guest_rehearsals(conn, guest_id)
+
     return {
         "deleted_conversations": int(deleted_convs),
         "deleted_memories": int(deleted_mems),
+        "deleted_rehearsals": int(deleted_rehearsals),
     }

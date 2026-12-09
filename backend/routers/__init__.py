@@ -15,6 +15,7 @@ from backend.routers.parked import router as parked_router
 from backend.routers.specialist import router as specialist_router
 from backend.routers.radar import router as radar_router
 from backend.routers.career import router as career_router
+from backend.routers.rehearsal import router as rehearsal_router
 
 __all__ = [
     "admin_router",
@@ -30,6 +31,7 @@ __all__ = [
     "specialist_router",
     "radar_router",
     "career_router",
+    "rehearsal_router",
 ]
 
 

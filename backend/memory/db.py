@@ -189,7 +189,6 @@ async def _ensure_tables(pool: asyncpg.Pool) -> None:
                 expires_at         TIMESTAMPTZ   NOT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_oauth_consumed_expires ON oauth_consumed_states(expires_at);
-
         CREATE TABLE IF NOT EXISTS calendar_event_links (
             id                 SERIAL        PRIMARY KEY,
             task_id            INTEGER       NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
@@ -199,7 +198,6 @@ async def _ensure_tables(pool: asyncpg.Pool) -> None:
             last_synced_at     TIMESTAMPTZ   NOT NULL DEFAULT now(),
             UNIQUE(task_id, google_event_id)
         );
-
         CREATE TABLE IF NOT EXISTS scheduling_preferences (
             id                 SERIAL        PRIMARY KEY,
             user_id            TEXT          NOT NULL DEFAULT 'default_user' UNIQUE,
@@ -209,7 +207,6 @@ async def _ensure_tables(pool: asyncpg.Pool) -> None:
             buffer_minutes     INTEGER       NOT NULL DEFAULT 15,
             preferred_focus    TEXT          NOT NULL DEFAULT 'morning'
         );
-
         CREATE TABLE IF NOT EXISTS task_dependencies (
             id                 SERIAL        PRIMARY KEY,
             task_id            INTEGER       NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
@@ -259,14 +256,11 @@ async def _ensure_tables(pool: asyncpg.Pool) -> None:
             created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
         );
         CREATE INDEX IF NOT EXISTS idx_evidence_ledger_run ON evidence_ledger(run_id);
-
         -- Persisted Verification Evidence on Messages
         ALTER TABLE messages ADD COLUMN IF NOT EXISTS evidence JSONB;
-
         -- Unguessable Revocable Share Tokens
         ALTER TABLE conversations ADD COLUMN IF NOT EXISTS share_token UUID UNIQUE;
         CREATE INDEX IF NOT EXISTS idx_conversations_share_token ON conversations(share_token);
-
         -- Memory Unique Content Hash per User
         ALTER TABLE memory_chunks ADD COLUMN IF NOT EXISTS content_hash TEXT;
         CREATE UNIQUE INDEX IF NOT EXISTS idx_memory_chunks_user_hash ON memory_chunks(user_id, content_hash);
@@ -562,6 +556,11 @@ async def _ensure_tables(pool: asyncpg.Pool) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_orig_resumes_user ON original_resume_documents(user_id);
         """)
+        from backend.memory.task_events import ensure_task_events
+        from backend.memory.rehearsals import ensure_rehearsals
+
+        await ensure_task_events(conn)
+        await ensure_rehearsals(conn)
     _tables_ensured = True
 
 

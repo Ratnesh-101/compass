@@ -202,12 +202,14 @@ async def import_all_guest_data(request: Request, _rl: None = Depends(guest_rate
         imported_mems = await conversations.migrate_guest_memories(conn, guest_id, user_id)
         from backend.memory.profile import migrate_guest_profile_facts
         from backend.memory.parked import migrate_guest_parked_thoughts
+        from backend.memory.rehearsals import migrate_guest_rehearsals
         imported_facts = await migrate_guest_profile_facts(conn, guest_id, user_id)
         imported_parked = await migrate_guest_parked_thoughts(conn, guest_id, user_id)
+        imported_rehearsals = await migrate_guest_rehearsals(conn, guest_id, user_id)
 
     logger.info(
-        "Migrated all guest data: guest=%s -> user=%s (convs=%d, mems=%d, facts=%d, parked=%d)",
-        guest_id, user_id, imported_convs, imported_mems, imported_facts, imported_parked
+        "Migrated all guest data: guest=%s -> user=%s (convs=%d, mems=%d, facts=%d, parked=%d, rehearsals=%d)",
+        guest_id, user_id, imported_convs, imported_mems, imported_facts, imported_parked, imported_rehearsals
     )
 
     return {
@@ -217,7 +219,11 @@ async def import_all_guest_data(request: Request, _rl: None = Depends(guest_rate
         "imported_memories": imported_mems,
         "imported_facts": imported_facts,
         "imported_parked": imported_parked,
-        "message": f"Successfully imported {imported_convs} conversation(s), {imported_mems} memory item(s), {imported_facts} fact(s), and {imported_parked} parked thought(s).",
+        "imported_rehearsals": imported_rehearsals,
+        "message": (
+            f"Successfully imported {imported_convs} conversation(s), {imported_mems} memory item(s), "
+            f"{imported_facts} fact(s), {imported_parked} parked thought(s), and {imported_rehearsals} rehearsal forecast(s)."
+        ),
     }
 
 
@@ -330,7 +336,8 @@ async def delete_guest_data_endpoint(request: Request, response: Response):
         "status": "ok",
         "deleted_conversations": result["deleted_conversations"],
         "deleted_memories": result["deleted_memories"],
+        "deleted_rehearsals": result.get("deleted_rehearsals", 0),
         "deleted_facts": deleted_facts,
         "deleted_parked": deleted_parked,
-        "message": "All guest conversations, memories, facts, and parked thoughts have been permanently deleted.",
+        "message": "All guest conversations, memories, facts, parked thoughts, and rehearsal forecasts have been permanently deleted.",
     }
